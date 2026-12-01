@@ -76,7 +76,7 @@ type Row = DistributeAllPreview['recipients'][number];
  * split credits; SplitMain v1), less the 1 wei each leaves.
  */
 const toWallet = (r: Row, minWithdraw: bigint): bigint => {
-  if (!r.withdraw || r.skipReason !== undefined) return r.fromOvm;
+  if (!r.inWithdrawalSet || r.skipReason !== undefined) return r.fromOvm;
   const warehouse = withoutDust(
     r.warehouseBalance +
       r.fromRewardSplit +
@@ -134,7 +134,7 @@ const executeAndCompare = async (
       (preview.splits.some(sp => sp.distributorReward > 0) && sender
         ? preview.splits.reduce((sum, sp) => sum + sp.distributorReward, 0n)
         : 0n);
-    const withdrawn = r.withdraw && r.skipReason === undefined;
+    const withdrawn = r.inWithdrawalSet && r.skipReason === undefined;
     const warehouseAfter = await warehouseBalance(r.address);
     expect({ address: r.address, warehouse: warehouseAfter }).toEqual({
       address: r.address,
@@ -219,11 +219,11 @@ describeFork('distributions', () => {
       preview.recipients.map(r => [r.address, r]),
     );
     // The RAF is withdrawn by default (rc.4).
-    expect(byAddress[NET.rafRecipient].withdraw).toBe(true);
+    expect(byAddress[NET.rafRecipient].inWithdrawalSet).toBe(true);
     expect(byAddress[principal]).toMatchObject({ fromOvm: 0n });
     expect(toWallet(byAddress[principal], preview.minWithdraw)).toBe(0n);
-    expect(byAddress[r1].withdraw).toBe(true);
-    expect(byAddress[r2].withdraw).toBe(true);
+    expect(byAddress[r1].inWithdrawalSet).toBe(true);
+    expect(byAddress[r2].inWithdrawalSet).toBe(true);
 
     await executeAndCompare(s, prepared, d.ovm);
     expect(await balanceOf(d.ovm)).toBe(0n);
@@ -266,7 +266,7 @@ describeFork('distributions', () => {
     expect(preview.ovm?.skipReason).toBeUndefined();
     const r2Leg = preview.recipients.find(r => r.address === r2);
     // 39% of 1 ETH is below 0.5 ETH.
-    expect(r2Leg).toMatchObject({ withdraw: true, skipReason: 'dust' });
+    expect(r2Leg).toMatchObject({ inWithdrawalSet: true, skipReason: 'dust' });
     expect(toWallet(r2Leg!, preview.minWithdraw)).toBe(0n);
     const r1Leg = preview.recipients.find(r => r.address === r1);
     expect(r1Leg?.skipReason).toBeUndefined();
@@ -295,7 +295,7 @@ describeFork('distributions', () => {
         split.distributable === 0n ? 'nothing' : 'dust',
       );
     }
-    for (const r of preview.recipients.filter(r => r.withdraw)) {
+    for (const r of preview.recipients.filter(r => r.inWithdrawalSet)) {
       expect(r.skipReason).toBeDefined();
       expect(toWallet(r, preview.minWithdraw)).toBe(0n);
     }
@@ -330,7 +330,7 @@ describeFork('distributions', () => {
     expect(prepared.checks[0].details).toEqual({ address: r2 });
     expect(
       prepared.preview.recipients.find(r => r.address === r2),
-    ).toMatchObject({ withdraw: true, skipReason: 'paused' });
+    ).toMatchObject({ inWithdrawalSet: true, skipReason: 'paused' });
     await executeAndCompare(s, prepared, d.ovm);
 
     // Sent by the paused recipient itself (an EOA, so tx.origin): included.
@@ -420,7 +420,7 @@ describeFork('distributions', () => {
     const distributor = prepared.preview.recipients.find(
       r => r.address === s.address,
     );
-    expect(distributor).toMatchObject({ withdraw: false });
+    expect(distributor).toMatchObject({ inWithdrawalSet: false });
     expect(toWallet(distributor!, prepared.preview.minWithdraw)).toBe(0n);
     await executeAndCompare(s, prepared, other.ovm);
   });
