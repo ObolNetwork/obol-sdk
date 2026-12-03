@@ -140,8 +140,12 @@ signed). `null` for any other combination. No signature is checked. A malformed 
 
 Tag: `pure`. Input: a definition / a lock. Output: `Hash32`. As distributed-validator-specs "Definition Hash
 Computation" / "Lock Hash Computation" for the file's `version`; `computeDefinitionHash` is the same function with
-signatures included. Unsupported version: `DEFINITION_INVALID` (issue `version_unsupported`). Vectors:
-`cluster_hashing.json` (all cases).
+signatures included. Unsupported version: `DEFINITION_INVALID` (issue `version_unsupported`). A field over Charon's
+SSZ limit (`cluster/ssz.go`; strings in UTF-8 bytes: `name` 256, `uuid` 64, `version` 16, `timestamp` 32,
+`dkg_algorithm` 32, `consensus_protocol` 256, operator `enr` 1024; lists: `operators` 256, `validators` 65536,
+`deposit_amounts` 256, v1.11.0 signature lists 32, `distributed_validators` 65536, `public_shares` 256,
+`partial_deposit_data` 256) has no hash: `PAYLOAD_INVALID`, issue `ssz_limit_exceeded`, with the field's path
+(before 3.0.0-rc.17 it was hashed as if within the limit). Vectors: `cluster_hashing.json` (all cases).
 
 ### cluster.prepareDefinition
 
@@ -287,7 +291,8 @@ rules, in this order (first failure is reported as `step`):
    the signature (`creator config_signature`, `operators[i] enr_signature`, ...). (`definition_signature_unverifiable`
    new in 3.0.0-rc.5; rc.4 reported it as `definition_signature_invalid`)
 4. Recomputed `config_hash`, `definition_hash` and `lock_hash` equal the stored values. `hash_mismatch`, issue
-   `config_hash`, `definition_hash` or `lock_hash` (the first that differs). (spec step 1) `config_hash` is
+   `config_hash`, `definition_hash` or `lock_hash` (the first that differs), or `ssz_limit_exceeded` for a field
+   over Charon's SSZ limit (see `computeConfigHash`; 3.0.0-rc.17). (spec step 1) `config_hash` is
    recomputed from the definition's fields, never taken as given: the creator and operator signatures of step 3 are
    over `config_hash`, so this is what binds them to the definition's contents. An edited definition with its old
    `config_hash` passes step 3 and fails here (`config_hash`), however `definition_hash`, `lock_hash` and the node

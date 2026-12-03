@@ -58,6 +58,13 @@ import {
   hashClusterDefinitionV1X11,
   hashClusterLockV1X11,
 } from './v1.11.0.js';
+import {
+  SSZ_LIMITS,
+  SszLimitError,
+  assertDefinitionSszLimits,
+  assertDvSszLimits,
+  assertLockSszLimits,
+} from './limits.js';
 
 const DOMAIN_APPLICATION_BUILDER = '00000001';
 const DOMAIN_DEPOSIT = '03000000';
@@ -77,6 +84,7 @@ export const clusterConfigOrDefinitionHash = (
   configOnly: boolean,
 ): string => {
   let definitionType, val;
+  assertDefinitionSszLimits(cluster, configOnly);
 
   if (cluster.version === 'v1.6.0') {
     definitionType = clusterDefinitionContainerTypeV1X6(configOnly);
@@ -136,6 +144,7 @@ const checkV1X8DepositAmounts = (clusterLock: ClusterLock): void => {
  * @returns The cluster lock hash in of the corresponding cluster lock
  */
 export const clusterLockHash = (clusterLock: ClusterLock): string => {
+  assertLockSszLimits(clusterLock);
   if (clusterLock.cluster_definition.version === 'v1.6.0') {
     return hashClusterLockV1X6(clusterLock);
   }
@@ -246,6 +255,7 @@ export const clusterConfigOrDefinitionHashSliced = async (
 ): Promise<string> => {
   const hashing = DEFINITION_HASHING[cluster.version];
   if (hashing === undefined) throw new Error('unsupported version');
+  assertDefinitionSszLimits(cluster, configOnly);
   const root = await containerRootSliced(
     hashing.type(configOnly),
     hashing.value(cluster, configOnly) as Record<string, unknown>,
@@ -289,8 +299,18 @@ export const clusterLockHashSliced = async (
   const hashing = DV_HASHING[version];
   if (hashing === undefined) throw new Error('unsupported version');
   if (version === 'v1.8.0') checkV1X8DepositAmounts(clusterLock);
+  const dvs = listOrEmpty(clusterLock.distributed_validators);
+  if (dvs.length > SSZ_LIMITS.distributed_validators) {
+    throw new SszLimitError(
+      'distributed_validators',
+      SSZ_LIMITS.distributed_validators,
+      dvs.length,
+      'items',
+    );
+  }
+  dvs.forEach(assertDvSszLimits);
   const roots: Uint8Array[] = [];
-  for (const dv of listOrEmpty(clusterLock.distributed_validators)) {
+  for (const dv of dvs) {
     roots.push(hashing.type.hashTreeRoot(hashing.value(dv) as never));
     await tick();
   }

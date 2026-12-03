@@ -55,6 +55,7 @@ import {
   type SignatureClients,
 } from './eip712.js';
 import { isSupportedVersion } from './hash.js';
+import { SszLimitError } from '../internal/verification/limits.js';
 import { DefinitionSchema, LockSchema, type ClusterLock } from './schema.js';
 import { invalidDefinitionSignatures } from './verifyDefinition.js';
 
@@ -407,7 +408,11 @@ const checkHashes = async (run: Run): Promise<void> => {
   ): Promise<string> => {
     try {
       return await fn();
-    } catch {
+    } catch (error) {
+      // A field over Charon's SSZ limit: the file has no hash Charon accepts.
+      if (error instanceof SszLimitError) {
+        return fail('hash_mismatch', 'ssz_limit_exceeded');
+      }
       return fail('hash_mismatch', what);
     }
   };

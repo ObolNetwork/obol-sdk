@@ -25,6 +25,7 @@ import {
   type CompositeViewDU,
   type ValueOf,
 } from '@chainsafe/ssz';
+import { SszLimitError } from './verification/limits.js';
 
 type RootOf = (this: unknown, value: unknown) => Uint8Array;
 
@@ -62,8 +63,23 @@ export const mixInLength = (root: Uint8Array, length: number): Uint8Array => {
   return pairType.hashTreeRoot({ root, length: chunk });
 };
 
+/**
+ * The library hashes a value longer than the type's limit without an error
+ * (Charon refuses it), so every list type here checks the limit first.
+ */
+const checkLimit = (
+  length: number,
+  limit: number,
+  unit: 'bytes' | 'items',
+): void => {
+  if (length > limit) {
+    throw new SszLimitError('SSZ list', limit, length, unit);
+  }
+};
+
 export class ByteListType extends SszByteListType {
   hashTreeRoot(value: Uint8Array): Uint8Array {
+    checkLimit(value.length, this.limitBytes, 'bytes');
     return mixInLength(byteListChunksRoot.call(this, value), value.length);
   }
 }
@@ -72,6 +88,7 @@ export class ListBasicType<
   ElementType extends BasicType<unknown>,
 > extends SszListBasicType<ElementType> {
   hashTreeRoot(value: Array<ValueOf<ElementType>>): Uint8Array {
+    checkLimit(value.length, this.limit, 'items');
     return mixInLength(listBasicChunksRoot.call(this, value), value.length);
   }
 }
@@ -84,6 +101,7 @@ export class ListCompositeType<
   >,
 > extends SszListCompositeType<ElementType> {
   hashTreeRoot(value: Array<ValueOf<ElementType>>): Uint8Array {
+    checkLimit(value.length, this.limit, 'items');
     return mixInLength(listCompositeChunksRoot.call(this, value), value.length);
   }
 }

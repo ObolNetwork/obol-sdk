@@ -9,6 +9,7 @@ import {
   clusterConfigOrDefinitionHash,
   clusterLockHash,
 } from '../internal/verification/common.js';
+import { SszLimitError } from '../internal/verification/limits.js';
 import type {
   ClusterDefinition as LegacyDefinition,
   ClusterLock as LegacyLock,
@@ -43,8 +44,32 @@ export const versionUnsupported = (version: string): ObolError =>
     },
   );
 
-const hashFailed = (what: string, cause: unknown): ObolError =>
-  new ObolError(
+const hashFailed = (
+  what: string,
+  cause: unknown,
+  root: 'definition' | 'lock',
+): ObolError => {
+  if (cause instanceof SszLimitError) {
+    // Charon refuses a field over its SSZ limit, so the file has no hash.
+    return new ObolError(
+      'PAYLOAD_INVALID',
+      `Cannot compute the ${what}: ${cause.message}`,
+      {
+        cause,
+        hint: 'Shorten the field: Charon refuses a cluster file with a field over its SSZ limit',
+        details: {
+          issues: [
+            {
+              path: `${root}.${cause.path}`,
+              message: cause.message,
+              issue: 'ssz_limit_exceeded',
+            },
+          ],
+        },
+      },
+    );
+  }
+  return new ObolError(
     'PAYLOAD_INVALID',
     `Cannot compute the ${what}: ${(cause as Error)?.message ?? String(cause)}`,
     {
@@ -54,6 +79,7 @@ const hashFailed = (what: string, cause: unknown): ObolError =>
       },
     },
   );
+};
 
 const lower = (hash: string): Hex => hash.toLowerCase() as Hex;
 
@@ -74,7 +100,11 @@ export const definitionHash = (
       ),
     );
   } catch (error) {
-    throw hashFailed(configOnly ? 'config_hash' : 'definition_hash', error);
+    throw hashFailed(
+      configOnly ? 'config_hash' : 'definition_hash',
+      error,
+      'definition',
+    );
   }
 };
 
@@ -85,7 +115,7 @@ export const lockHash = (lock: ClusterLock): Hex => {
   try {
     return lower(clusterLockHash(lock as unknown as LegacyLock));
   } catch (error) {
-    throw hashFailed('lock_hash', error);
+    throw hashFailed('lock_hash', error, 'lock');
   }
 };
 
@@ -95,13 +125,14 @@ export const lockHash = (lock: ClusterLock): Hex => {
  * the creator and operators sign.
  *
  * @throws DEFINITION_INVALID (issue `version_unsupported`), PAYLOAD_INVALID
- *   for a malformed definition.
+ *   for a malformed definition, including a field over Charon's SSZ limit
+ *   (issue `ssz_limit_exceeded`; strings are measured in UTF-8 bytes).
  */
 export const computeConfigHash = (definition: unknown): Hex =>
   definitionHash(decode(DefinitionSchema, definition, 'definition'), true);
 
 /**
- * Definition hash: as {@link computeConfigHash} with the operator ENRs,
+ * Definition hash: as `computeConfigHash` with the operator ENRs,
  * signatures and `config_hash` included.
  */
 export const computeDefinitionHash = (definition: unknown): Hex =>
@@ -114,7 +145,8 @@ export const computeDefinitionHash = (definition: unknown): Hex =>
  *
  * @throws DEFINITION_INVALID (issue `version_unsupported`), PAYLOAD_INVALID
  *   for a malformed lock (including a v1.8.0 lock whose `deposit_amounts` is
- *   null but whose deposits are not a single 32 ETH one).
+ *   null but whose deposits are not a single 32 ETH one, or a field or list
+ *   over Charon's SSZ limit: issue `ssz_limit_exceeded`).
  */
 export const computeLockHash = (lock: unknown): Hex =>
   lockHash(decode(LockSchema, lock, 'lock'));
