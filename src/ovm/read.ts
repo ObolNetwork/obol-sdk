@@ -19,6 +19,7 @@ import { OVM_ROLES, roleNames, type OvmRoleName } from './routing.js';
 import { requireObolOvm } from './provenance.js';
 import { finding } from '../chainUtils.js';
 import type { Finding } from '../types.js';
+import { shareInFlight } from '../internal/inflight.js';
 
 export interface OvmCore {
   address: Address;
@@ -61,6 +62,22 @@ export const readOvmCore = async (
   ovm: Address,
   options: { from?: Address; what?: string } = {},
 ): Promise<OvmCore> => {
+  // Identical concurrent reads (same client, OVM, sender and operation)
+  // share one eth_call; each caller gets its own copy.
+  const shared = await shareInFlight(
+    ctx.publicClient,
+    null,
+    `ovmCore:${ctx.chain.id}:${ovm.toLowerCase()}:${options.from?.toLowerCase() ?? ''}:${options.what ?? ''}`,
+    async () => await readOvmCoreOnce(ctx, ovm, options),
+  );
+  return { ...shared };
+};
+
+const readOvmCoreOnce = async (
+  ctx: Context,
+  ovm: Address,
+  options: { from?: Address; what?: string },
+): Promise<OvmCore> => {
   const what = options.what ?? 'ovm.getState';
   const { multicall3 } = requireContracts(ctx.chain.id, what);
   const call = (functionName: string, args?: unknown[]): ReadCall => ({
@@ -100,6 +117,46 @@ export const readOvmCore = async (
     core.roles = values[9] as bigint;
   }
   return core;
+};
+
+/**
+ * How a contract answers the OVM getters, in one `aggregate3` that also runs
+ * two Multicall3 calls of its own as a control:
+ * - `all`: every getter answered;
+ * - `none`: every getter reverted while the control calls answered, so the
+ *   node executed the batch and the contract has none of the getters (an
+ *   EOA, a Safe, a split): a property of the contract, not a failed read;
+ * - `inconclusive`: some getters answered and some did not, or the control
+ *   calls failed: proves nothing either way.
+ * A failed RPC request throws CHAIN_READ_FAILED.
+ */
+export const ovmGetterAnswers = async (
+  ctx: Context,
+  ovm: Address,
+  what: string,
+): Promise<'all' | 'none' | 'inconclusive'> => {
+  const { multicall3 } = requireContracts(ctx.chain.id, what);
+  const results = await readMany(
+    ctx,
+    [
+      ...GETTERS.map(
+        (functionName): ReadCall => ({
+          address: ovm,
+          abi: ovmAbi,
+          functionName,
+        }),
+      ),
+      ethBalanceCall(multicall3, ovm),
+      blockNumberCall(multicall3),
+    ],
+    what,
+  );
+  const getters = results.slice(0, GETTERS.length);
+  const controls = results.slice(GETTERS.length);
+  if (controls.some(r => !r.ok)) return 'inconclusive';
+  if (getters.every(r => r.ok)) return 'all';
+  if (getters.every(r => !r.ok)) return 'none';
+  return 'inconclusive';
 };
 
 /** `getPullBalance` of each account at `blockNumber`; OVM_READ_FAILED on failure. */

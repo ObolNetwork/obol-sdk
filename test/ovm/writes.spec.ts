@@ -444,7 +444,7 @@ describe('ovm role writes', () => {
     ).toBe('OVM_READ_FAILED');
   });
 
-  it('refuses a contract that does not answer the OVM getters as not an Obol OVM', async () => {
+  it('refuses a contract that does not answer the OVM getters (OVM_READ_FAILED, not OVM_NOT_OBOL)', async () => {
     expect(
       (
         await caught(
@@ -457,7 +457,7 @@ describe('ovm role writes', () => {
           }),
         )
       ).code,
-    ).toBe('OVM_NOT_OBOL');
+    ).toBe('OVM_READ_FAILED');
   });
 });
 

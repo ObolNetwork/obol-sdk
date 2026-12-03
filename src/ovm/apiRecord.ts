@@ -7,6 +7,7 @@ import { getAddress, type Address, type Hash, type Hex } from 'viem';
 import { requireApi, type Context } from '../context.js';
 import { ObolError } from '../errors.js';
 import { sameAddress } from '../schema.js';
+import { shareInFlight } from '../internal/inflight.js';
 
 export type OvmApiProvenanceStatus = 'obol' | 'notObol' | 'unknown';
 
@@ -236,6 +237,22 @@ export const fetchOvmApiRecord = async (
   ovm: Address,
 ): Promise<OvmApiRecord> => {
   const api = requireApi(ctx, 'ovm');
+  // Identical concurrent requests share one HTTP request; each caller gets
+  // its own copy of the record.
+  const shared = await shareInFlight(
+    api,
+    null,
+    `ovmRecord:${ctx.chain.network}:${ovm.toLowerCase()}`,
+    async () => await fetchOvmApiRecordOnce(ctx, api, ovm),
+  );
+  return structuredClone(shared);
+};
+
+const fetchOvmApiRecordOnce = async (
+  ctx: Context,
+  api: ReturnType<typeof requireApi>,
+  ovm: Address,
+): Promise<OvmApiRecord> => {
   const raw = await api.request<unknown>(`/v1/ovm/${ctx.chain.network}/${ovm}`);
   if (!isObj(raw)) {
     throw new ObolError(

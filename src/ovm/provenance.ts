@@ -1,8 +1,9 @@
 /**
  * ovm.getProvenance: was this address created by the chain's Obol OVM factory?
  * (spec/operations.md "ovm.getProvenance"). Never decided `obol` by a bytecode or
- * function-signature probe (missing OVM getters only prove `notObol`);
- * "could not check" is always `unknown`. An `obol` answer from the Obol API
+ * function-signature probe, nor `notObol` by a failed or partial getter
+ * read (that leaves the verdict to the factory logs); "could not check" is
+ * always `unknown`. An `obol` answer from the Obol API
  * is confirmed against the creation receipt; one that could not be
  * confirmed is marked `source: 'api'`, and `deposits.prepareDeposit` does
  * not accept it (`requireChain`).
@@ -17,7 +18,7 @@ import {
   scanLogs,
 } from '../chainUtils.js';
 import { requireContracts, type Context } from '../context.js';
-import { isObolError, ObolError } from '../errors.js';
+import { ObolError } from '../errors.js';
 import {
   checksum,
   decode,
@@ -27,8 +28,9 @@ import {
 } from '../schema.js';
 import type { Source } from '../types.js';
 import { fetchOvmApiRecord, type OvmApiRecord } from './apiRecord.js';
-import { readOvmCore } from './read.js';
+import { ovmGetterAnswers } from './read.js';
 import { encodeEventTopics } from 'viem';
+import { shareInFlight } from '../internal/inflight.js';
 
 export interface OvmProvenance {
   status: 'obol' | 'notObol' | 'unknown';
@@ -183,6 +185,23 @@ export const getOvmProvenance = async (
   const ovm = checksum(decode(T.Address, input, 'ovm'));
   rejectUnknownKeys(options, ['requireChain'], 'options');
   const requireChain = options.requireChain === true;
+  requireContracts(ctx.chain.id, 'ovm.getProvenance');
+  // Identical concurrent calls share one set of reads; each caller gets its
+  // own copy of the result.
+  const shared = await shareInFlight(
+    ctx.publicClient,
+    ctx.api,
+    `provenance:${ctx.chain.id}:${ovm}:${String(requireChain)}`,
+    async () => await readProvenance(ctx, ovm, requireChain),
+  );
+  return { ...shared };
+};
+
+const readProvenance = async (
+  ctx: Context,
+  ovm: Address,
+  requireChain: boolean,
+): Promise<OvmProvenance> => {
   const { ovmFactory } = requireContracts(ctx.chain.id, 'ovm.getProvenance');
   const factoryAddress = ovmFactory.address;
   const result = (
@@ -268,18 +287,28 @@ export const getOvmProvenance = async (
   const answered = await byApi();
   if (answered !== undefined) return answered;
 
-  // 3. The OVM getters: a contract that does not answer them is not one the
-  // factory created (it never proves `obol`). A failed read goes on to 4.
+  // 3. The OVM getters, one cheap read before the log scan. Only a clear
+  // answer counts: every getter reverted while Multicall3's own calls in the
+  // same batch answered, so the node executed it and the contract has none
+  // of the getters (an EOA, a Safe, a split). A partial answer, a failed
+  // control call or a failed RPC request is a read that proves nothing
+  // (OVM_READ_FAILED is never `notObol`): the factory logs (4) decide, and
+  // their failure is `unknown`.
+  let inconclusive: string | undefined;
   try {
-    await readOvmCore(ctx, ovm, { what: 'ovm.getProvenance' });
-  } catch (error) {
-    if (isObolError(error, 'OVM_READ_FAILED')) {
+    const answers = await ovmGetterAnswers(ctx, ovm, 'ovm.getProvenance');
+    if (answers === 'none') {
       return result(
         'notObol',
         'chain',
-        'The contract does not answer the OVM getters',
+        'The contract answers none of the OVM getters',
       );
     }
+    if (answers === 'inconclusive') {
+      inconclusive = 'the OVM getter read was inconclusive';
+    }
+  } catch (error) {
+    inconclusive = `the OVM getters could not be read: ${errorText(error)}`;
   }
 
   // 4. Factory CreateObolValidatorManager logs with topic1 = ovm.
@@ -313,7 +342,8 @@ export const getOvmProvenance = async (
     return result(
       'unknown',
       'chain',
-      `Could not search the factory events: ${errorText(error)}`,
+      `Could not search the factory events: ${errorText(error)}` +
+        (inconclusive !== undefined ? ` (and ${inconclusive})` : ''),
     );
   }
 };

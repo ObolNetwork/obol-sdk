@@ -800,16 +800,26 @@ and `deposits.prepareDeposit` does not accept it: it calls with `requireChain: t
    address (case-insensitive) and it names a creating factory: when that is the chain's OVM factory, `obol`, handled
    as the record's `obol` above (it has no transaction hash, so `obol` / api, or step 3 with `requireChain`); else
    `notObol` / api. A record without `contractAddress`, no record or an API error → step 3.
-3. Chain, the OVM getters (`readOvmCore`, one Multicall3 read at head): read, and a required getter reverted →
-   `notObol` / chain ("does not answer the OVM getters"), since every contract the factory creates answers them. A
-   failed read → step 4.
+3. Chain, the OVM getters: one Multicall3 `aggregate3` at head with the six OVM getters plus two Multicall3 calls of its
+   own (`getEthBalance`, `getBlockNumber`) as a control. Every getter reverted while both control calls answered (the
+   node executed the batch; the contract has none of the getters: an EOA, a Safe, a split) → `notObol` / chain ("The
+   contract answers none of the OVM getters"), no log scan. Anything else proves nothing and → step 4: every getter
+   answered; some answered and some did not (`OVM_READ_FAILED`: an RPC gas cap, a lagging node, an OVM version without
+   a getter); a control call failed; or the RPC request failed. A partial or failed read is never `notObol`: the logs
+   decide, and their failure is `unknown` (3.0.0-rc.17; rc.7 to rc.16 read any required getter that reverted as
+   `notObol`).
 4. Chain: `eth_getLogs` on the factory for `CreateObolValidatorManager(address indexed ovm, address indexed owner,
 address beneficiary, address rewardRecipient, uint64 principalThreshold)` with `topic1 = ovm`, between the
    factory deployment block and head, newest range first, stopping at the first match: found → `obol` / chain with
    `creationTxHash`; none → `notObol` / chain; any failed range → `unknown` / chain. Ranges follow "Log scans" below.
 
 Never decided `obol` by a bytecode or function-signature probe: a look-alike contract would pass. Step 3 only ever
-concludes `notObol`, which a missing getter proves. "Could not check" is always `unknown`, never `notObol`.
+concludes `notObol`, and only when the contract answers none of the getters in a batch the node demonstrably
+executed. "Could not check" is always `unknown`, never `notObol`.
+
+Identical concurrent calls (same public client and API client, chain, address and `requireChain`) share one set of
+reads (3.0.0-rc.17); nothing is cached once they settle. The same holds for the OVM getter read and the API OVM
+record that the other `ovm.*` reads use.
 
 ### ovm.getState
 

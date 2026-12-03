@@ -92,7 +92,9 @@ describe('ovm.getProvenance with the API', () => {
 
     it('rejects an unknown option key', async () => {
       await expect(
-        getOvmProvenance(ovmChain().context(), OVM, { requireChian: true } as any),
+        getOvmProvenance(ovmChain().context(), OVM, {
+          requireChian: true,
+        } as any),
       ).rejects.toMatchObject({ code: 'PAYLOAD_INVALID' });
     });
 
@@ -298,7 +300,7 @@ describe('ovm.getProvenance with the API', () => {
     expect(result).toMatchObject({ status: 'obol', source: 'chain' });
   });
 
-  it('reads a contract that does not answer the OVM getters as notObol, without a log scan', async () => {
+  it('a contract that answers none of the OVM getters is notObol, without a log scan', async () => {
     const otherRecord = `/v1/ovm/hoodi/${OTHER}`;
     const otherInterim = `/v1/eth/contract-creation/hoodi/${OTHER}`;
     const api = fakeApi({
@@ -308,14 +310,52 @@ describe('ovm.getProvenance with the API', () => {
       }),
       [otherInterim]: notFound(otherInterim),
     });
+    // Every getter reverts; Multicall3's own calls in the batch answer.
     const chain = ovmChain({ raw: { [OTHER]: () => '0x' } });
     const result = await getOvmProvenance(chain.context(api), OTHER);
     expect(result).toMatchObject({
       status: 'notObol',
       source: 'chain',
-      reason: 'The contract does not answer the OVM getters',
+      reason: 'The contract answers none of the OVM getters',
     });
     expect(chain.requests.map(r => r.method)).not.toContain('eth_getLogs');
+  });
+
+  it('a partial getter read (OVM_READ_FAILED) is never notObol: the factory logs decide', async () => {
+    const api = () =>
+      fakeApi({ [RECORD]: notFound(RECORD), [INTERIM]: notFound(INTERIM) });
+    // Created by the factory: obol from the logs.
+    const created = ovmChain({ state: { failing: ['owner'] } });
+    expect(await getOvmProvenance(created.context(api()), OVM)).toMatchObject({
+      status: 'obol',
+      source: 'chain',
+    });
+    expect(created.requests.map(r => r.method)).toContain('eth_getLogs');
+    // The log scan fails too: unknown, never notObol.
+    const failing = ovmChain({
+      provenance: 'unknown',
+      state: { failing: ['owner'] },
+    });
+    const unknown = await getOvmProvenance(failing.context(api()), OVM);
+    expect(unknown).toMatchObject({ status: 'unknown', source: 'chain' });
+    expect(unknown.reason).toMatch(/inconclusive/);
+  });
+
+  it('a failed RPC request is never notObol either', async () => {
+    const api = fakeApi({
+      [RECORD]: notFound(RECORD),
+      [INTERIM]: notFound(INTERIM),
+    });
+    const chain = ovmChain({
+      provenance: 'unknown',
+      onRequest: method => {
+        if (method === 'eth_call') throw new Error('rate limited');
+        return undefined;
+      },
+    });
+    expect(await getOvmProvenance(chain.context(api), OVM)).toMatchObject({
+      status: 'unknown',
+    });
   });
 
   it('scans the factory logs when the getters cannot be read', async () => {
@@ -331,5 +371,107 @@ describe('ovm.getProvenance with the API', () => {
     });
     const result = await getOvmProvenance(chain.context(api), OVM);
     expect(result).toMatchObject({ status: 'obol', source: 'chain' });
+  });
+});
+
+describe('identical concurrent OVM reads share one set of requests', () => {
+  // viem caches some reads itself (block number), so count the first read
+  // of every provenance call: eth_getCode.
+  const getCodes = (chain: ReturnType<typeof ovmChain>): number =>
+    chain.requests.filter(r => r.method === 'eth_getCode').length;
+  const noApiRecord = () =>
+    fakeApi({ [RECORD]: notFound(RECORD), [INTERIM]: notFound(INTERIM) });
+
+  it('getProvenance: concurrent identical calls send one set of requests', async () => {
+    const api = noApiRecord();
+    const chain = ovmChain();
+    const ctx = chain.context(api);
+    const results = await Promise.all([
+      getOvmProvenance(ctx, OVM),
+      getOvmProvenance(ctx, OVM.toLowerCase()),
+      getOvmProvenance(ctx, OVM),
+    ]);
+    expect(getCodes(chain)).toBe(1);
+    expect(api.calls.filter(c => c.endpoint === RECORD)).toHaveLength(1);
+    expect(results[1]).toEqual(results[0]);
+    expect(results[2]).toEqual(results[0]);
+    // Each caller gets its own object.
+    expect(results[0]).not.toBe(results[1]);
+  });
+
+  it('reads again once the shared read has settled (no cache)', async () => {
+    const chain = ovmChain();
+    const ctx = chain.context(noApiRecord());
+    await getOvmProvenance(ctx, OVM);
+    await getOvmProvenance(ctx, OVM);
+    expect(getCodes(chain)).toBe(2);
+  });
+
+  it('does not share between different options or clients', async () => {
+    const chain = ovmChain();
+    const ctx = chain.context(noApiRecord());
+    await Promise.all([
+      getOvmProvenance(ctx, OVM),
+      getOvmProvenance(ctx, OVM, { requireChain: true }),
+    ]);
+    expect(getCodes(chain)).toBe(2);
+    const other = ovmChain();
+    await Promise.all([
+      getOvmProvenance(chain.context(noApiRecord()), OVM),
+      getOvmProvenance(other.context(noApiRecord()), OVM),
+    ]);
+    expect(getCodes(chain)).toBe(3);
+    expect(getCodes(other)).toBe(1);
+  });
+});
+
+describe('shareInFlight', () => {
+  it('shares a pending read, also its rejection, and forgets it once settled', async () => {
+    const { shareInFlight } = await import('../../src/internal/inflight.js');
+    const owner = {};
+    let runs = 0;
+    const failing = async (): Promise<number> => {
+      runs++;
+      await Promise.resolve();
+      throw new Error('boom');
+    };
+    const results = await Promise.allSettled([
+      shareInFlight(owner, null, 'k', failing),
+      shareInFlight(owner, null, 'k', failing),
+    ]);
+    expect(runs).toBe(1);
+    expect(results.map(r => r.status)).toEqual(['rejected', 'rejected']);
+    await expect(shareInFlight(owner, null, 'k', async () => 7)).resolves.toBe(
+      7,
+    );
+    await expect(shareInFlight(owner, {}, 'k', async () => 8)).resolves.toBe(8);
+  });
+});
+
+describe('ovm.getState shares the OVM getter read and the API record (not its second read)', () => {
+  it('two concurrent identical calls share the getter read and API request', async () => {
+    const { getOvmState } = await import('../../src/ovm/state.js');
+    const api = () => fakeApi({ [RECORD]: () => ({ address: OVM }) });
+    const calls = (chain: ReturnType<typeof ovmChain>): number =>
+      chain.requests.filter(r => r.method === 'eth_call').length;
+
+    const single = ovmChain();
+    const singleApi = api();
+    const one = await getOvmState(single.context(singleApi), OVM);
+
+    const shared = ovmChain();
+    const sharedApi = api();
+    const ctx = shared.context(sharedApi);
+    const [a, b] = await Promise.all([
+      getOvmState(ctx, OVM),
+      getOvmState(ctx, OVM),
+    ]);
+    expect(a).toEqual(one);
+    expect(b).toEqual(one);
+    expect(a).not.toBe(b);
+    // The getter read is shared; getState's second read (pull balances and
+    // forwarder roles at that block) is not.
+    expect(calls(shared)).toBe(2 * calls(single) - 1);
+    expect(sharedApi.calls.length).toBe(singleApi.calls.length);
   });
 });
