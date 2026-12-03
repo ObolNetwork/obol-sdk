@@ -27,7 +27,10 @@ import {
   signTypedData,
 } from './eip712.js';
 import { definitionHash } from './hash.js';
-import { prepareDefinition } from './prepareDefinition.js';
+import {
+  assertDefinitionDepositAmounts,
+  prepareDefinition,
+} from './prepareDefinition.js';
 import {
   CREATABLE_DEFINITION_VERSIONS,
   DefinitionSchema,
@@ -168,7 +171,9 @@ const isPrepared = (input: unknown): input is PreparedDefinition =>
  * hash recomputed from the definition equals the given one.
  *
  * @returns The config hash.
- * @throws WALLET_REQUIRED, CHAIN_MISMATCH, PAYLOAD_INVALID (`creator`),
+ * @throws WALLET_REQUIRED, CHAIN_MISMATCH, PAYLOAD_INVALID (`creator`;
+ *   `deposit_amounts_invalid`: empty, out of range or totalling less than
+ *   32 ETH, which the Obol API refuses),
  *   DEFINITION_INVALID, API_DISABLED, API_* (API_CONFLICT: it exists; read
  *   it with `cluster.get`; API_UNAUTHORIZED: terms not accepted).
  */
@@ -183,6 +188,9 @@ export const create = async (ctx: Context, input: unknown): Promise<Hex> => {
       definition: decode(DefinitionSchema, input.definition, 'definition'),
       configHash: decode(T.Hash32, input.configHash, 'configHash') as Hex,
     };
+    // prepareDefinition checks these for its own output; a definition built
+    // elsewhere is checked here, before the wallet signs it.
+    assertDefinitionDepositAmounts(prepared.definition);
   } else {
     prepared = prepareDefinition({
       creator: address,

@@ -166,6 +166,38 @@ describe('cluster.create', () => {
     expect(api.calls).toHaveLength(0);
   });
 
+  it.each([
+    ['totalling less than 32 ETH', ['1000000000'], false],
+    ['8 ETH alone with compounding', ['8000000000'], true],
+    ['an empty list', [], false],
+    ['an amount out of range', ['33000000000'], false],
+  ])(
+    'refuses deposit_amounts %s before signing (PAYLOAD_INVALID)',
+    async (_name, amounts, compounding) => {
+      const api = fakeApi({ 'POST /v1/definition': body => body });
+      const ctx = withWallet(
+        fakeChain().context(api),
+        localWallet(KEYS.creator),
+      );
+      let signed = 0;
+      const wallet = ctx.walletClient as any;
+      const sign = wallet.signTypedData.bind(wallet);
+      wallet.signTypedData = async (args: any) => {
+        signed++;
+        return await sign(args);
+      };
+      const prepared = prepareDefinition(prepareInput({ compounding }));
+      prepared.definition.deposit_amounts = amounts;
+      const error = await rejection(createClusterModule(ctx).create(prepared));
+      expect(error.code).toBe('PAYLOAD_INVALID');
+      expect((error.details.issues as any[])[0]).toMatchObject({
+        issue: 'deposit_amounts_invalid',
+      });
+      expect(signed).toBe(0);
+      expect(api.calls).toHaveLength(0);
+    },
+  );
+
   it('rejects a definition for another chain (DEFINITION_INVALID)', async () => {
     const { cluster } = setup();
     const prepared = prepareDefinition(prepareInput({ chainId: 1 }));

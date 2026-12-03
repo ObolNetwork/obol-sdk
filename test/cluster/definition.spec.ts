@@ -178,6 +178,47 @@ describe('cluster.prepareDefinition', () => {
     expect(definition.deposit_amounts).toEqual(['8000000000', '256000000000']);
   });
 
+  it.each([
+    [[parseEther('1')], false],
+    [[parseEther('1'), parseEther('8')], true],
+  ])(
+    'rejects deposit amounts that sum to less than 32 ETH (case %#; Charon refuses them)',
+    (depositAmounts, compounding) => {
+      const error = caught(() =>
+        prepareDefinition(prepareInput({ depositAmounts, compounding })),
+      );
+      expect(error.code).toBe('PAYLOAD_INVALID');
+      expect((error.details.issues as any[])[0]).toMatchObject({
+        path: 'depositAmounts',
+        issue: 'deposit_amounts_invalid',
+      });
+    },
+  );
+
+  it('refuses an empty depositAmounts (the Obol API does; omit it for the default)', () => {
+    const error = caught(() =>
+      prepareDefinition(prepareInput({ depositAmounts: [] })),
+    );
+    expect((error.details.issues as any[])[0]).toMatchObject({
+      path: 'depositAmounts',
+      issue: 'deposit_amounts_invalid',
+    });
+    expect(prepareDefinition(prepareInput()).definition.deposit_amounts).toBe(
+      null,
+    );
+  });
+
+  it('accepts partial deposits that total 32 ETH or more', () => {
+    for (const depositAmounts of [
+      [parseEther('1'), parseEther('32')],
+      [parseEther('32'), parseEther('32')],
+    ]) {
+      expect(() =>
+        prepareDefinition(prepareInput({ depositAmounts })),
+      ).not.toThrow();
+    }
+  });
+
   it('rejects an unknown chain with UNSUPPORTED_CHAIN', () => {
     expect(
       caught(() => prepareDefinition(prepareInput({ chainId: 5 }))).code,

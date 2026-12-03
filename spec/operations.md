@@ -169,6 +169,11 @@ Checks:
    flows). Else `PAYLOAD_INVALID`. (2.15 `validateUniqueAddresses`)
 3. At least 1 validator; fee recipient and withdrawal addresses non-zero. (2.15)
 4. Each `depositAmounts` entry is whole gwei and one of 1, 32 ETH (or 1, 8, 32, 256 ETH with `compounding`). (2.15)
+   The list is not empty and totals at least 32 ETH (`PAYLOAD_INVALID`, issue `deposit_amounts_invalid`; 3.0.0-rc.17):
+   Charon (`VerifyDepositAmounts`) and the Obol API refuse less, and the API refuses `[]`. Omit `depositAmounts` for
+   Charon's default (`deposit_amounts: null`). `cluster.create` with an already prepared `{ definition, configHash }`
+   applies the API's rule before signing: `null` / absent, or each amount whole gwei from 1 ETH to 32 ETH (2048 ETH
+   with `compounding`), not empty, totalling at least 32 ETH.
 5. No unknown fields. (2.15 `additionalProperties: false`)
 
 Output: `{ definition, configHash }` with `threshold = ceil(2n/3)` for n operators, `num_validators`, `fork_version`
