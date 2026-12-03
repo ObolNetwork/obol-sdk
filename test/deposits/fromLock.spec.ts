@@ -429,3 +429,20 @@ describe('deposits.fromLock', () => {
     ).toBe('PAYLOAD_INVALID');
   });
 });
+
+describe('bound deposits.fromLock / assertDepositData use the client chain', () => {
+  it('refuses a chainId option for another chain, or undefined', async () => {
+    const { createDepositsModule } =
+      await import('../../src/deposits/index.js');
+    const { fakeChain } = await import('../helpers/fakeChain.js');
+    const deposits = createDepositsModule(fakeChain().context());
+    for (const chainId of [1, undefined]) {
+      await expect(
+        deposits.fromLock(copy(clusterLockV1X10), { chainId } as any),
+      ).rejects.toMatchObject({ code: 'PAYLOAD_INVALID' });
+      await expect(
+        deposits.assertDepositData([], { chainId } as any),
+      ).rejects.toMatchObject({ code: 'PAYLOAD_INVALID' });
+    }
+  });
+});

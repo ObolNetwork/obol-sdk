@@ -17,6 +17,7 @@ import {
   type AssertDepositDataOptions,
 } from './assertDepositData.js';
 import { queuedSignatureCheck } from './queuedSignatures.js';
+import { invalid } from '../schema.js';
 
 export { fromLock, assertDepositData };
 export { depositDataRoot } from './assertDepositData.js';
@@ -75,16 +76,34 @@ export interface DepositsModule {
   ) => Promise<Array<Prepared<'deposit'>>>;
 }
 
+/**
+ * The bound functions check deposits against the client's chain: a
+ * `chainId` option for another chain (or `undefined`, which would skip the
+ * fork check) is PAYLOAD_INVALID rather than silently used.
+ */
+const boundChainId = (ctx: Context, options: object): number => {
+  if (
+    'chainId' in options &&
+    (options as { chainId?: unknown }).chainId !== ctx.chain.id
+  ) {
+    throw invalid('options.chainId', 'must be the client chain, or omitted');
+  }
+  return ctx.chain.id;
+};
+
 /** The deposits module, bound to a Context (chain and publicClient filled in). */
 export const createDepositsModule = (ctx: Context): DepositsModule => ({
   fromLock: async (lock, options = {}) =>
     await fromLock(lock, {
-      chainId: ctx.chain.id,
       publicClient: ctx.publicClient,
       ...options,
+      chainId: boundChainId(ctx, options),
     }),
   assertDepositData: async (deposits, options = {}) => {
-    await assertDepositData(deposits, { chainId: ctx.chain.id, ...options });
+    await assertDepositData(deposits, {
+      ...options,
+      chainId: boundChainId(ctx, options),
+    });
   },
   status: async (pubkeys, options) =>
     await getDepositStatus(
