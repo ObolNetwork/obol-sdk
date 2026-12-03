@@ -235,6 +235,7 @@ describe('types (compile-time)', () => {
       | 'TOP_UP_EXITED_VALIDATOR'
       | 'TOP_UP_CREDENTIALS_FOREIGN'
       | 'OVM_STAKE_NOT_TRACKED'
+      | 'PROVENANCE_UNKNOWN'
     >();
     sameType<FindingCodeFor<'createSplit'>, never>();
     sameType<FindingCodeFor<'distribute'>, 'PROVENANCE_UNKNOWN'>();

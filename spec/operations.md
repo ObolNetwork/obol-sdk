@@ -675,9 +675,13 @@ Checks:
    principal is at stake, so unknown is an error here. (new; 2.16 rule)
 3. Via ovm: the sender is the owner or holds `DEPOSIT_ROLE` (`owner()`, `rolesOf(from)`), else `OVM_ROLE_MISSING`
    (the call would revert). (new)
-4. Via batch with credentials pointing at a contract that `ovm.getProvenance` says is `obol`: Finding `OVM_STAKE_NOT_TRACKED`
-   (warning). The batch contract does not raise `amountOfPrincipalStake`, so the principal would later be routed as
-   rewards unless the owner calls `setAmountOfPrincipalStake`. (new; from `ObolValidatorManager.deposit`)
+4. Via batch, the OVM getter read of `ovm.getProvenance` 3 at the credentials address: every getter answered (an OVM,
+   Obol-made or not) → Finding `OVM_STAKE_NOT_TRACKED` (warning). The batch contract does not raise
+   `amountOfPrincipalStake`, so the principal would later be routed as rewards unless the owner calls
+   `setAmountOfPrincipalStake`. None answered (an EOA, a Safe) → no finding. A partial answer, a failed control call
+   or a failed RPC request → Finding `PROVENANCE_UNKNOWN` (warning), never silence. (new; from
+   `ObolValidatorManager.deposit`; 3.0.0-rc.17: before, only an `obol` provenance warned, so an `unknown` one gave no
+   finding)
 5. Existence, when `deposits.status` can answer (API or `beaconUrl`; else Finding `DEPOSIT_EXISTENCE_UNCHECKED`,
    a warning since 3.0.0-rc.12: `send` needs it acknowledged). "The expected address" is the OVM (via ovm) or
    `expectedWithdrawalAddress` (via batch):

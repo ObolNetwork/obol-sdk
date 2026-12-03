@@ -236,7 +236,39 @@ describe('deposits.prepareDeposit', () => {
           amount: ETH,
         },
       ]);
-      expect(codes(result[0].checks)).toEqual(['DEPOSIT_EXISTENCE_UNCHECKED']);
+      // The address answers the OVM getters: a batch deposit would not raise
+      // its amountOfPrincipalStake, whatever its provenance.
+      expect(codes(result[0].checks)).toEqual([
+        'OVM_STAKE_NOT_TRACKED',
+        'DEPOSIT_EXISTENCE_UNCHECKED',
+      ]);
+    });
+
+    it('no OVM finding for credentials of an address that is not an OVM', async () => {
+      const [result] = await prepareDeposit(chainWith().context(), {
+        deposits: [TOP_UP],
+        kind: 'topUp',
+        via: { batch: true },
+        expectedWithdrawalAddress: OTHER,
+      });
+      expect(codes(result.checks)).toEqual(['DEPOSIT_EXISTENCE_UNCHECKED']);
+    });
+
+    it('PROVENANCE_UNKNOWN (not silence) when the OVM getter read fails', async () => {
+      const chain = chainWith({
+        onRequest: method => {
+          if (method === 'eth_call') throw new Error('rate limited');
+          return undefined;
+        },
+      });
+      const [result] = await prepareDeposit(chain.context(), {
+        deposits: [TOP_UP],
+        kind: 'topUp',
+        via: { batch: true },
+        expectedWithdrawalAddress: OTHER,
+      });
+      expect(codes(result.checks)).toContain('PROVENANCE_UNKNOWN');
+      expect(codes(result.checks)).not.toContain('OVM_STAKE_NOT_TRACKED');
     });
 
     it('warns OVM_STAKE_NOT_TRACKED for credentials of an Obol OVM', async () => {
@@ -363,7 +395,10 @@ describe('deposits.prepareDeposit', () => {
       );
       expect(await caught(run({}))).toMatchObject({
         code: 'DEPOSIT_CONFLICT',
-        details: { existing: 'queued', existingCredentials: `0x${'00'.repeat(32)}` },
+        details: {
+          existing: 'queued',
+          existingCredentials: `0x${'00'.repeat(32)}`,
+        },
       });
     });
 
@@ -553,9 +588,15 @@ describe('deposits.prepareDeposit', () => {
         restore = mockBeacon(
           [],
           [
-            registryRow(PUBKEY, beaconStatus, credentials('01', OVM), 32n * ETH, {
-              exitEpoch: '400000',
-            }),
+            registryRow(
+              PUBKEY,
+              beaconStatus,
+              credentials('01', OVM),
+              32n * ETH,
+              {
+                exitEpoch: '400000',
+              },
+            ),
           ],
         );
         const [result] = await run({ deposits: [TOP_UP], kind: 'topUp' });
@@ -572,7 +613,14 @@ describe('deposits.prepareDeposit', () => {
     it('does not warn TOP_UP_EXITED_VALIDATOR for an active_ongoing validator', async () => {
       restore = mockBeacon(
         [],
-        [registryRow(PUBKEY, 'active_ongoing', credentials('01', OVM), 31n * ETH)],
+        [
+          registryRow(
+            PUBKEY,
+            'active_ongoing',
+            credentials('01', OVM),
+            31n * ETH,
+          ),
+        ],
       );
       const [result] = await run({ deposits: [TOP_UP], kind: 'topUp' });
       expect(codes(result.checks)).not.toContain('TOP_UP_EXITED_VALIDATOR');
@@ -738,10 +786,17 @@ describe('deposits.prepareDeposit', () => {
         const k = key();
         const theirs = k.sign(credentials('01', OTHER), 1_000_000_000n);
         restore = mockBeacon(
-          [row({ ...theirs, signature: k.sign(ZERO, 1_000_000_000n).signature })],
+          [
+            row({
+              ...theirs,
+              signature: k.sign(ZERO, 1_000_000_000n).signature,
+            }),
+          ],
           [],
         );
-        const [result] = await run({ deposits: [k.sign(MINE, 32_000_000_000n)] });
+        const [result] = await run({
+          deposits: [k.sign(MINE, 32_000_000_000n)],
+        });
         expect(result.checks).toEqual([]);
       });
 
@@ -754,7 +809,9 @@ describe('deposits.prepareDeposit', () => {
           ],
           [],
         );
-        const [result] = await run({ deposits: [k.sign(MINE, 31_000_000_000n)] });
+        const [result] = await run({
+          deposits: [k.sign(MINE, 31_000_000_000n)],
+        });
         expect(codes(result.checks)).toEqual(['DEPOSIT_ALREADY_QUEUED']);
       });
 
@@ -769,10 +826,7 @@ describe('deposits.prepareDeposit', () => {
         const deposit = k.sign(MINE, 32_000_000_000n);
         // The last deposit checked: found invalid, so left out.
         restore = mockBeacon(
-          [
-            ...Array.from({ length: 15 }, () => junk),
-            invalidTheirs,
-          ],
+          [...Array.from({ length: 15 }, () => junk), invalidTheirs],
           [],
         );
         expect((await run({ deposits: [deposit] }))[0].checks).toEqual([]);
@@ -780,10 +834,7 @@ describe('deposits.prepareDeposit', () => {
         // The first one past the limit: unchecked, so it may create the
         // validator.
         restore = mockBeacon(
-          [
-            ...Array.from({ length: 16 }, () => junk),
-            invalidTheirs,
-          ],
+          [...Array.from({ length: 16 }, () => junk), invalidTheirs],
           [],
         );
         expect(await caught(run({ deposits: [deposit] }))).toMatchObject({
@@ -803,7 +854,9 @@ describe('deposits.prepareDeposit', () => {
           ],
           [],
         );
-        const [result] = await run({ deposits: [k.sign(MINE, 31_000_000_000n)] });
+        const [result] = await run({
+          deposits: [k.sign(MINE, 31_000_000_000n)],
+        });
         expect(codes(result.checks)).toEqual([
           'QUEUED_CREDENTIALS_CONFLICT',
           'DEPOSIT_ALREADY_QUEUED',
@@ -854,7 +907,12 @@ describe('deposits.prepareDeposit', () => {
       it('fails closed on a malformed queued deposit signature', async () => {
         const k = key();
         restore = mockBeacon(
-          [{ ...row(k.sign(MINE, 1_000_000_000n)), signature: '0x1234' as Hex }],
+          [
+            {
+              ...row(k.sign(MINE, 1_000_000_000n)),
+              signature: '0x1234' as Hex,
+            },
+          ],
           [],
         );
         expect(
@@ -919,7 +977,9 @@ describe('deposits.prepareDeposit', () => {
       it('throws DEPOSIT_TOP_UP_TARGET_MISSING for a top-up', async () => {
         const k = key();
         expect(
-          await caught(run(k.pubkey, MINE, { deposits: [k.topUp], kind: 'topUp' })),
+          await caught(
+            run(k.pubkey, MINE, { deposits: [k.topUp], kind: 'topUp' }),
+          ),
         ).toMatchObject({ code: 'DEPOSIT_TOP_UP_TARGET_MISSING' });
       });
     });
@@ -1033,7 +1093,9 @@ describe('deposits.prepareDeposit', () => {
       expect(result[0].checks[0].message).toMatch(/^2 deposit/);
       // A later deposit, whatever its credentials, only tops up the
       // validator the first validly signed one creates.
-      const later = await run([decided(THEIRS)], { pendingRetry: { tries: 1 } });
+      const later = await run([decided(THEIRS)], {
+        pendingRetry: { tries: 1 },
+      });
       expect(codes(later.result[0].checks)).toEqual(['DEPOSIT_ALREADY_QUEUED']);
       // Decided on other credentials: a conflict, not STATUS_UNAVAILABLE.
       expect(

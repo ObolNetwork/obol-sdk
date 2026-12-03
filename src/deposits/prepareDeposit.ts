@@ -15,7 +15,7 @@ import {
   chainReadFailed,
 } from '../chainUtils.js';
 import type { Context } from '../context.js';
-import { ObolError } from '../errors.js';
+import { isObolError, ObolError } from '../errors.js';
 import { checksum, decode, invalid, sameAddress, T } from '../schema.js';
 import type {
   Deposit,
@@ -27,8 +27,13 @@ import type {
 } from '../types.js';
 import { ETH } from '../units.js';
 import { credentialsPointAt, credentialsPrefix } from '../ovm/credentials.js';
-import { readOvmCore, requireRole, requireSender } from '../ovm/read.js';
-import { requireObolOvm, getOvmProvenance } from '../ovm/provenance.js';
+import {
+  ovmGetterAnswers,
+  readOvmCore,
+  requireRole,
+  requireSender,
+} from '../ovm/read.js';
+import { requireObolOvm } from '../ovm/provenance.js';
 import {
   creatingCandidates,
   effectiveCredentials,
@@ -464,19 +469,48 @@ export const prepareDeposit = async (
     });
     requireRole(core, from, 'DEPOSIT');
     blockNumber = core.blockNumber;
-  } else if ((await getOvmProvenance(ctx, expected)).status === 'obol') {
-    // 4. Batch deposits do not raise the OVM's amountOfPrincipalStake.
-    checks.push(
-      finding(
-        'OVM_STAKE_NOT_TRACKED',
-        `${expected} is an Obol OVM: the batch deposit contract does not raise its amountOfPrincipalStake, so this principal would later be paid out as rewards`,
-        {
-          hint: 'Deposit via the OVM, or have the owner call setAmountOfPrincipalStake',
-          subject: { address: expected },
-          details: { address: expected },
-        },
-      ),
-    );
+  } else {
+    // 4. Batch deposits do not raise an OVM's amountOfPrincipalStake. Any
+    // contract that answers the OVM getters is treated as an OVM here, Obol
+    // made or not: provenance does not change what the deposit does to it.
+    // One that answers none of them (an EOA, a Safe) is not; any other
+    // answer, or a failed read, is PROVENANCE_UNKNOWN, never silence.
+    let answersOvmGetters: boolean | undefined;
+    try {
+      const answers = await ovmGetterAnswers(
+        ctx,
+        expected,
+        'deposits.prepareDeposit',
+      );
+      answersOvmGetters =
+        answers === 'all' ? true : answers === 'none' ? false : undefined;
+    } catch (error) {
+      if (!isObolError(error, 'CHAIN_READ_FAILED')) throw error;
+    }
+    if (answersOvmGetters === true) {
+      checks.push(
+        finding(
+          'OVM_STAKE_NOT_TRACKED',
+          `${expected} is an OVM: the batch deposit contract does not raise its amountOfPrincipalStake, so this principal would later be paid out as rewards`,
+          {
+            hint: 'Deposit via the OVM, or have the owner call setAmountOfPrincipalStake',
+            subject: { address: expected },
+            details: { address: expected },
+          },
+        ),
+      );
+    } else if (answersOvmGetters === undefined) {
+      checks.push(
+        finding(
+          'PROVENANCE_UNKNOWN',
+          `Could not check whether ${expected} is an OVM, whose amountOfPrincipalStake a batch deposit would not raise`,
+          {
+            hint: 'Retry; if it is an OVM, deposit via the OVM',
+            subject: { address: expected },
+          },
+        ),
+      );
+    }
   }
 
   // 5. Existence. Findings about one deposit go only on its transaction.
