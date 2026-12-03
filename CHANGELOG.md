@@ -2,6 +2,41 @@
 
 All notable changes to this project will be documented in this file. Dates are displayed in UTC.
 
+#### Unreleased
+
+**Breaking**
+
+- Cluster file hashing refuses a field over Charon's SSZ limit instead of hashing it (`@chainsafe/ssz` hashed an
+  oversized byte list or list without complaint, so the SDK computed hashes Charon refuses). Strings are measured in
+  UTF-8 bytes: `name` 256, `uuid` 64, `version` 16, `timestamp` 32, `dkg_algorithm` 32, `consensus_protocol` 256,
+  operator `enr` 1024; lists: `operators` 256, `validators` 65536, `deposit_amounts` 256, v1.11.0 signature lists
+  32, `distributed_validators` 65536, `public_shares` 256, `partial_deposit_data` 256. `computeConfigHash`,
+  `computeDefinitionHash`, `computeLockHash` and `prepareDefinition` throw `PAYLOAD_INVALID` (issue
+  `ssz_limit_exceeded`, with the field's path); `verifyLock` fails `hash_mismatch` with issue `ssz_limit_exceeded`.
+- `ovm.getProvenance`: a partial or failed OVM getter read (`OVM_READ_FAILED`, a failed RPC request) is no longer
+  read as `notObol`; the factory log scan decides, and is `unknown` when it fails. `notObol` without a log scan only
+  when every getter reverts in a batch whose Multicall3 control calls answered (an EOA, a Safe, a split).
+- `verifyLock`: a definition without operators is `definition_flow_unknown` (it read as `group` with
+  `keysAttestedByOperators: true`), and a `threshold` outside 1 … number of operators is `definition_invalid`
+  (`threshold_invalid`) at every level.
+- `cluster.prepareDefinition` refuses `depositAmounts` that are empty or total less than 32 ETH, and
+  `cluster.create` with a prepared `{ definition, configHash }` refuses `deposit_amounts` that are empty, outside
+  1–32 ETH (2048 ETH with `compounding`) or total less than 32 ETH, before the wallet signs: `PAYLOAD_INVALID`, issue
+  `deposit_amounts_invalid`. Charon and the Obol API refuse those definitions (the API answered 400 after the
+  signature). Omit `depositAmounts` for the default (`null`).
+- Bound `deposits.fromLock` / `deposits.assertDepositData` throw `PAYLOAD_INVALID` for a `chainId` option other
+  than the client's chain (it used to override it).
+
+**Changed**
+
+- Batch `deposits.prepareDeposit`: `OVM_STAKE_NOT_TRACKED` when the credentials address answers the OVM getters,
+  whatever its provenance; nothing when it answers none (an EOA, a Safe); `PROVENANCE_UNKNOWN` (new on `deposit`)
+  for a partial or failed read. Before, an `unknown` provenance gave no finding.
+- Identical concurrent `ovm.getProvenance` calls, OVM getter reads and API OVM record requests share one set of
+  requests (nothing is cached once they settle).
+- The package no longer ships `dist/types/tsconfig.types.tsbuildinfo`; the TypeDoc reference leaves out `@internal`
+  members.
+
 #### [v3.0.0-rc.16](https://github.com/ObolNetwork/obol-sdk/compare/v3.0.0-rc.15...v3.0.0-rc.16)
 
 **Breaking**

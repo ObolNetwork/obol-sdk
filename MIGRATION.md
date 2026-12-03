@@ -757,3 +757,29 @@ cluster can re-sign.
 | New details | `DEPOSIT_CONFLICT.existing`, `EXIT_EPOCH_MISMATCH.direction`, `STATUS_UNAVAILABLE.reason` `beacon_*` |
 | New `PAYLOAD_INVALID` issues | `unknown_key`, `unknown_finding_code`, `simulation_mismatch`, `zero_address`, `protocol_contract`, `self_recipient` |
 | New `LOCK_INVALID` / `verifyLock` issue | `partial_deposit_data_unexpected` |
+
+## From 3.0.0-rc.16 to rc.17
+
+Behaviour changes (no renamed or removed exports):
+
+- Cluster file hashing refuses a field over Charon's SSZ limit (strings in UTF-8 bytes) instead of hashing it:
+  `computeConfigHash` / `computeDefinitionHash` / `computeLockHash` / `prepareDefinition` throw `PAYLOAD_INVALID`
+  (issue `ssz_limit_exceeded`), and `verifyLock` fails `hash_mismatch` / `ssz_limit_exceeded`. Limits in
+  `spec/operations.md` "cluster.computeConfigHash".
+- `ovm.getProvenance` no longer returns `notObol` for a partial or failed OVM getter read (rc.7 to rc.16 did for any
+  required getter that reverted): the factory log scan decides. A contract that answers none of the getters in a
+  batch whose Multicall3 control calls answered (an EOA, a Safe, a split) is still `notObol` without a log scan.
+- `verifyLock`: no operators is `definition_flow_unknown`; a `threshold` outside 1 … operators is
+  `definition_invalid` / `threshold_invalid`, at every level.
+- `prepareDefinition` refuses `depositAmounts` that are empty or total less than 32 ETH; `cluster.create` with a
+  prepared definition applies the Obol API's deposit rule before signing (`deposit_amounts_invalid`). Omit
+  `depositAmounts` for the default.
+- Batch `prepareDeposit`: `OVM_STAKE_NOT_TRACKED` for credentials of any contract that answers the OVM getters;
+  `PROVENANCE_UNKNOWN` for a partial or failed read.
+- Bound `deposits.fromLock` / `assertDepositData` refuse a `chainId` option other than the client chain.
+
+| | Code |
+|---|---|
+| New `PAYLOAD_INVALID` issues | `ssz_limit_exceeded`, `deposit_amounts_invalid` |
+| New `verifyLock` issues | `ssz_limit_exceeded` (`hash_mismatch`), `threshold_invalid` (`definition_invalid`) |
+| Findings on `deposit` | `PROVENANCE_UNKNOWN` |
