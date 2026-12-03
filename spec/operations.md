@@ -278,9 +278,12 @@ The full "Verifying a Lock Before Use" sequence of distributed-validator-specs, 
 rules, in this order (first failure is reported as `step`):
 
 1. Definition flow is one of: group (creator and every operator signed), solo (creator signed, operators carry only
-   ENRs), Charon (nothing signed). Else `definition_flow_unknown`. (2.15 `definitionFlow`)
+   ENRs), Charon (nothing signed). Else `definition_flow_unknown`, also for a definition without operators (3.0.0-rc.17;
+   before, an empty operator list read as group). (2.15 `definitionFlow`)
 2. What Charon refuses when it loads the definition, for every flow: a `fork_version` of no chain in the table
-   (`fork_version_unknown`); `num_validators` other than the number of `validators` (`num_validators_mismatch`); for
+   (`fork_version_unknown`); a `threshold` outside 1 … the number of operators (`threshold_invalid`, 3.0.0-rc.17;
+   Charon's share check, which `attested` does not run); `num_validators` other than the number of `validators`
+   (`num_validators_mismatch`); for
    v1.8.0+, a non-empty `deposit_amounts` with an amount below 1 ETH or above 32 ETH (2048 ETH with `compounding`), or
    summing to less than 32 ETH (`deposit_amounts_invalid`). `definition_invalid`. (new in 3.0.0-rc.4, from the
    differential fuzz against Charon)

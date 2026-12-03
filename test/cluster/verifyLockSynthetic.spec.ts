@@ -196,6 +196,43 @@ describe('cluster.verifyLock on synthetic locks', () => {
     });
   });
 
+  it('a lock without operators has no flow (not group), at both levels', async () => {
+    const lock = edited(l => {
+      l.cluster_definition.operators = [];
+      l.cluster_definition.threshold = 1;
+      for (const dv of l.distributed_validators) dv.public_shares = [];
+      l.node_signatures = [];
+    });
+    for (const level of ['attested', 'full'] as const) {
+      const result = await verifyLock(lock, {
+        ...quick,
+        level,
+        signatures: 'all',
+      });
+      expect(result).toMatchObject({
+        ok: false,
+        step: 'definition_flow_unknown',
+      });
+      expect(result.keysAttestedByOperators).toBeUndefined();
+    }
+  });
+
+  it.each([0, 5])(
+    'a threshold of %i with 4 operators fails both levels',
+    async threshold => {
+      const lock = edited(l => {
+        l.cluster_definition.threshold = threshold;
+      });
+      for (const level of ['attested', 'full'] as const) {
+        expect(await verifyLock(lock, { ...quick, level })).toMatchObject({
+          ok: false,
+          step: 'definition_invalid',
+          issue: 'threshold_invalid',
+        });
+      }
+    },
+  );
+
   it('a corrupted signature_aggregate fails full only', async () => {
     const lock = copy();
     lock.signature_aggregate = plusG2(lock.signature_aggregate);

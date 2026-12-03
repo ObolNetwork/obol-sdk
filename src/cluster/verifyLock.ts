@@ -329,12 +329,22 @@ export const allowedDepositAmounts = (
  * Step 2: what Charon refuses when it loads the definition: a fork version
  * of no known chain, `num_validators` other than the number of validators,
  * and `deposit_amounts` outside its rules (each at least 1 ETH and at most
- * 32 ETH, or 2048 ETH with compounding; together at least 32 ETH).
+ * 32 ETH, or 2048 ETH with compounding; together at least 32 ETH), and a
+ * threshold outside 1 … number of operators (Charon's
+ * `verifySharesReconstruct`, which `attested` does not reach).
  */
 const checkDefinition = (run: Run): void => {
   const definition = run.lock.cluster_definition;
   if (chainIdForForkVersion(definition.fork_version) === null) {
     fail('definition_invalid', 'fork_version_unknown');
+  }
+  const operators = (definition.operators ?? []).length;
+  if (
+    !Number.isSafeInteger(definition.threshold) ||
+    definition.threshold < 1 ||
+    definition.threshold > operators
+  ) {
+    fail('definition_invalid', 'threshold_invalid');
   }
   if (definition.num_validators !== (definition.validators ?? []).length) {
     fail('definition_invalid', 'num_validators_mismatch');
