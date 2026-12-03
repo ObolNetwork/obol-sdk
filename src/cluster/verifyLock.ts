@@ -170,7 +170,7 @@ export interface VerifyLockOptions {
    * work (one signature, about 25 ms with the default backend).
    */
   yieldMs?: number;
-  /** BLS backend (default {@link nobleBls}, pure JavaScript). */
+  /** BLS backend (default `cluster.nobleBls`, pure JavaScript). */
   bls?: BlsBackend;
   /**
    * Aborts the verification: checked at every yield point (between units of

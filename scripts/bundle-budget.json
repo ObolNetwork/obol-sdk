@@ -1,15 +1,15 @@
 {
   "ovm-reads": {
-    "bytes": 181248,
-    "gzip": 49152
+    "bytes": 190464,
+    "gzip": 52224
   },
   "ovm-reads-root": {
-    "bytes": 181248,
-    "gzip": 49152
+    "bytes": 190464,
+    "gzip": 52224
   },
   "splits-distribution": {
-    "bytes": 157696,
-    "gzip": 43008
+    "bytes": 164864,
+    "gzip": 46080
   },
   "client": {
     "bytes": 567296,

@@ -317,8 +317,6 @@ interface CompleteOwnershipHandoverInput {
 // @public
 const computeConfigHash: (definition: unknown) => Hex;
 
-// Warning: (ae-unresolved-link) The @link reference could not be resolved: The package "@obolnetwork/obol-sdk" does not have an export "computeConfigHash"
-//
 // @public
 const computeDefinitionHash: (definition: unknown) => Hex;
 
@@ -821,7 +819,7 @@ export const FINDING_CODES: FindingCode[];
 
 // @public
 export const FINDING_CODES_BY_KIND: {
-    readonly deposit: readonly ["DEPOSIT_EXISTENCE_UNCHECKED", "QUEUED_DEPOSIT_UNCHECKED", "DEPOSIT_ALREADY_QUEUED", "QUEUED_CREDENTIALS_CONFLICT", "TOP_UP_ABOVE_EFFECTIVE_CAP", "TOP_UP_EXITED_VALIDATOR", "TOP_UP_CREDENTIALS_FOREIGN", "OVM_STAKE_NOT_TRACKED"];
+    readonly deposit: readonly ["DEPOSIT_EXISTENCE_UNCHECKED", "QUEUED_DEPOSIT_UNCHECKED", "DEPOSIT_ALREADY_QUEUED", "QUEUED_CREDENTIALS_CONFLICT", "TOP_UP_ABOVE_EFFECTIVE_CAP", "TOP_UP_EXITED_VALIDATOR", "TOP_UP_CREDENTIALS_FOREIGN", "OVM_STAKE_NOT_TRACKED", "PROVENANCE_UNKNOWN"];
     readonly withdraw: readonly ["PROVENANCE_UNKNOWN", "VALIDATOR_STATUS_UNCHECKED", "WITHDRAW_AMOUNT_CAPPED", "PARTIAL_WITHDRAWAL_QUEUE_FULL"];
     readonly consolidate: readonly ["PROVENANCE_UNKNOWN", "VALIDATOR_STATUS_UNCHECKED", "CONSOLIDATION_CREDENTIALS_DIFFER"];
     readonly distribute: readonly ["PROVENANCE_UNKNOWN"];
@@ -2905,7 +2903,6 @@ const verifyLock: (input: unknown, options?: VerifyLockOptions) => Promise<LockV
 
 // @public (undocumented)
 interface VerifyLockOptions {
-    // Warning: (ae-unresolved-link) The @link reference could not be resolved: The package "@obolnetwork/obol-sdk" does not have an export "nobleBls"
     bls?: BlsBackend;
     level?: LockVerificationLevel;
     publicClient?: PublicClient;

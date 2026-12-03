@@ -251,7 +251,8 @@
     "package.json",
     "README.md",
     "MIGRATION.md",
-    "dist"
+    "dist",
+    "!dist/**/*.tsbuildinfo"
   ],
   "release-it": {
     "git": {

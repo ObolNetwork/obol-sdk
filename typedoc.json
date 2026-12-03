@@ -14,7 +14,7 @@
   "sort": ["source-order"],
   "plugin": ["typedoc-plugin-markdown"],
   "entryFileName": "index.md",
-  "excludeInternal": false,
+  "excludeInternal": true,
   "pageTitleTemplates": {
     "member": "{name}"
   }

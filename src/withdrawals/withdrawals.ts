@@ -61,9 +61,9 @@ export interface EoaWithdrawPreview {
  * predeploy, `data = pubkey ‖ uint64_be(amount_gwei)`, `value = fee`.
  * Checks: amount whole gwei ≤ 2^64−1 gwei; 0 needs `acknowledgeFullExit`
  * (FULL_EXIT_NOT_ACKNOWLEDGED); the fee (FEE_READ_FAILED, FEE_OUT_OF_RANGE;
- * default 1 × current fee); with a status source, warnings
- * WITHDRAW_CREDENTIALS_NOT_SENDER (when a sender is known),
- * WITHDRAW_PARTIAL_REQUIRES_COMPOUNDING and WITHDRAW_VALIDATOR_NOT_ACTIVE.
+ * default 1 × current fee); with a status source, the errors
+ * CREDENTIALS_NOT_SOURCE (when a sender is known),
+ * PARTIAL_REQUIRES_COMPOUNDING and VALIDATOR_NOT_ACTIVE.
  */
 export const prepareEoaWithdraw = async (
   ctx: Context,
