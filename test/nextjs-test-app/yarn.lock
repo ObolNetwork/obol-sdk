@@ -580,8 +580,15 @@
   integrity sha512-nn5ozdjYQpUCZlWGuxcJY/KpxkWQs4DcbMCmKojjyrYDEAGy4Ce19NN4v5MduafTwJlbKc99UA8YhSVqq9yPZA==
 
 "@obolnetwork/obol-sdk@link:../..":
-  version "0.0.0"
-  uid ""
+  version "2.16.2"
+  dependencies:
+    "@chainsafe/enr" "6.0.1"
+    "@chainsafe/ssz" "0.14.3"
+    "@metamask/eth-sig-util" "8.2.0"
+    "@safe-global/protocol-kit" "7.1.0"
+    "@safe-global/types-kit" "3.1.0"
+    ethers "6.17.0"
+    semver "7.7.4"
 
 "@peculiar/asn1-schema@^2.3.13":
   version "2.11.1"
@@ -2417,9 +2424,9 @@ micromatch@^4.0.4:
     picomatch "^2.3.1"
 
 minimatch@^11.0.1:
-  version "11.0.9"
-  resolved "https://registry.yarnpkg.com/minimatch/-/minimatch-11.0.9.tgz#00d0088671fa0d872ba1e2578f5abf3be0fe878e"
-  integrity sha512-KCFkfyjqerNlSstjlhIGNXIKZGA/6O4V4RlhZ+Dsr621SPPw0mzlypE9D9ZOoPiVefHID+j7/XuMMlqfD/F60Q==
+  version "11.0.10"
+  resolved "https://registry.yarnpkg.com/minimatch/-/minimatch-11.0.10.tgz#082ab490cc2f93849ecd04eed8175060fdd7c5c8"
+  integrity sha512-L3/cjhQ5E6lft0VCp/2mO3Ic74RnutKy3rz7iGwp/6w1hKcO262g2rbfacFyw6eBig5OdI0nu5PpuA0/WQs9Tw==
   dependencies:
     "@isaacs/nonrecursive-glob-match" "^1.1.0"
     brace-expansion "^5.0.12"
