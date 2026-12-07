@@ -173,7 +173,9 @@ export const assertLockSszLimits = (lock: ClusterLock): void => {
     SSZ_LIMITS.distributed_validators,
   );
   if (Array.isArray(lock.distributed_validators)) {
-    lock.distributed_validators.forEach(assertDvSszLimits);
+    lock.distributed_validators.forEach((dv, index) => {
+      assertDvSszLimits(dv, index);
+    });
   }
 };
 
