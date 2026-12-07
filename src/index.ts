@@ -46,6 +46,11 @@ import {
 } from './verification/common.js';
 import { validatePayload } from './ajv.js';
 import {
+  assertConfigSszLimits,
+  assertDepositAmountsTotal,
+  assertOperatorEnrSszLimit,
+} from './definitionChecks.js';
+import {
   definitionSchema,
   operatorPayloadSchema,
   rewardsSplitterPayloadSchema,
@@ -763,7 +768,10 @@ export class Client extends Base {
    * @throws {InvalidArgumentError} If `version` is not supported.
    * @throws {PayloadValidationError} If the payload fails validation (unknown
    *   fields, fewer than 4 operators, invalid or duplicate addresses, zero
-   *   withdrawal or fee recipient address).
+   *   withdrawal or fee recipient address, an empty `deposit_amounts` or one
+   *   totalling less than 32 ETH, or a field over Charon's SSZ limits: `name`
+   *   over 256 UTF-8 bytes, more than 256 operators, 65536 validators or 256
+   *   deposit amounts).
    * @throws {ChainMismatchError} If the signer is connected to a different chain.
    * @throws {ConflictError} If an identical cluster definition already exists.
    *
@@ -799,6 +807,7 @@ export class Client extends Base {
       newCluster,
       definitionSchema,
     );
+    assertDepositAmountsTotal(validatedCluster.deposit_amounts);
 
     const clusterConfig: Partial<ClusterDefinition> = {
       ...validatedCluster,
@@ -810,6 +819,7 @@ export class Client extends Base {
       threshold: Math.ceil((2 * validatedCluster.operators.length) / 3),
       num_validators: validatedCluster.validators.length,
     };
+    assertConfigSszLimits(clusterConfig);
     await assertSignerChain(
       this.signer,
       this.chainId,
@@ -882,7 +892,8 @@ export class Client extends Base {
    * @throws {DefinitionVerificationError} If the definition fails verification,
    *   its version is below {@link MIN_SUPPORTED_CLUSTER_VERSION}, or
    *   `operatorPayload.version` differs from the definition's version.
-   * @throws {PayloadValidationError} If the operator payload is invalid.
+   * @throws {PayloadValidationError} If the operator payload is invalid,
+   *   including an `enr` over Charon's 1024-byte SSZ limit.
    * @throws {NotAnOperatorError} If the signer is not an operator in the definition.
    *
    * @example
@@ -929,6 +940,7 @@ export class Client extends Base {
       { ...operatorPayload, version: definition.version },
       operatorPayloadSchema,
     );
+    assertOperatorEnrSszLimit(validatedPayload.enr);
 
     const address = await this.signer.getAddress();
     const operator = definition.operators.find(

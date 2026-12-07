@@ -63,6 +63,7 @@ import {
 import { blsVerify } from '../blsUtils.js';
 import { secp256k1VerifyDigest } from '../secp256k1Utils.js';
 import { ClusterLockValidationTimeoutError } from '../errors.js';
+import { assertDefinitionSszLimits, assertLockSszLimits } from './sszLimits.js';
 
 // cluster-definition hash
 
@@ -70,12 +71,16 @@ import { ClusterLockValidationTimeoutError } from '../errors.js';
  * @param cluster The cluster configuration or the cluster definition
  * @param configOnly a boolean to indicate config hash or definition hash
  * @returns The config hash or the definition hash in of the corresponding cluster
+ * @throws {SszLimitError} If a field the hash covers is longer than Charon's
+ *   SSZ limit (strings are measured in UTF-8 bytes); Charon refuses such a
+ *   definition, so it has no hash.
  */
 export const clusterConfigOrDefinitionHash = (
   cluster: ClusterDefinition,
   configOnly: boolean,
 ): string => {
   let definitionType, val;
+  assertDefinitionSszLimits(cluster, configOnly);
 
   if (semver.eq(cluster.version, 'v1.6.0')) {
     definitionType = clusterDefinitionContainerTypeV1X6(configOnly);
@@ -131,8 +136,11 @@ export const clusterConfigOrDefinitionHash = (
  * Returns the SSZ cluster lock hash of the given cluster lock object
  * @param cluster The cluster lock whose lock hash needs to be calculated
  * @returns The cluster lock hash in of the corresponding cluster lock
+ * @throws {SszLimitError} If a field or list of the lock is longer than
+ *   Charon's SSZ limit.
  */
 export const clusterLockHash = (clusterLock: ClusterLock): string => {
+  assertLockSszLimits(clusterLock);
   if (semver.eq(clusterLock.cluster_definition.version, 'v1.6.0')) {
     return hashClusterLockV1X6(clusterLock);
   }
