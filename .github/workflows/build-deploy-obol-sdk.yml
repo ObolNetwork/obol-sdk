@@ -2,74 +2,168 @@ name: Publish Obol-SDK to NPM
 
 on:
   pull_request:
-    types:
-      - closed
+    branches: [main]
+    types: [closed]
   workflow_dispatch:
+    inputs:
+      candidate_sha:
+        description: Full SHA on protected main or at an open same-repository PR head. Leave blank for main.
+        required: false
+        type: string
 
-permissions:
-  id-token: write
-  contents: write
+permissions: {}
 
 jobs:
   build:
-    if: (github.event.pull_request.merged == true && github.event.pull_request.head.label.name == 'release') || github.event_name == 'workflow_dispatch'
+    if: >-
+      (github.event.pull_request.merged == true &&
+       github.event.pull_request.head.ref == 'release' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       contains(github.event.pull_request.labels.*.name, 'release')) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      version: ${{ steps.pack.outputs.version }}
+      tag: ${{ steps.pack.outputs.tag }}
+      sha: ${{ steps.pack.outputs.sha }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+      notes: ${{ steps.notes.outputs.release_notes }}
 
     steps:
+      - name: Validate release candidate reference
+        if: inputs.candidate_sha != ''
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo 'Enter a full 40-character commit SHA.' >&2
+            exit 1
+          fi
+
+          protected="$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.protected')"
+          if [[ "$protected" == true ]] &&
+            merge_base="$(gh api "repos/$GITHUB_REPOSITORY/compare/$CANDIDATE_SHA...$GITHUB_SHA" --jq '.merge_base_commit.sha')" &&
+            [[ "$merge_base" == "$CANDIDATE_SHA" ]]; then
+            exit 0
+          fi
+
+          if gh api --paginate "repos/$GITHUB_REPOSITORY/commits/$CANDIDATE_SHA/pulls?per_page=100" |
+            jq --slurp --exit-status --arg sha "$CANDIDATE_SHA" --arg repo "$GITHUB_REPOSITORY" '
+              any(.[][]; .state == "open" and .base.ref == "main" and .head.sha == $sha and
+                ((.head.repo.full_name // "") | ascii_downcase) == ($repo | ascii_downcase))' >/dev/null; then
+            exit 0
+          fi
+
+          echo 'The candidate must be reachable from protected main or match the current head of an open same-repository PR targeting main.' >&2
+          exit 1
+
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6
         with:
+          ref: ${{ inputs.candidate_sha || github.event.pull_request.merge_commit_sha || github.sha }}
           persist-credentials: false
 
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
+        with:
+          node-version: '24'
+
+      - run: yarn install --frozen-lockfile --ignore-scripts
+      - run: yarn run build
+      - run: yarn run test
+      - run: yarn run generate-typedoc
+
+      - name: Extract release notes
+        id: notes
+        uses: ffurrer2/extract-release-notes@273da39a24fb7db106a35526c8162815faffd31d # v3.1.0
+
+      - name: Pack and check SDK
+        id: pack
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+        run: |
+          set -euo pipefail
+          version="$(node -p 'require("./package.json").version')"
+          if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]; then
+            tag=next
+          elif [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && -z "$CANDIDATE_SHA" && "$GITHUB_REF" == refs/heads/main ]]; then
+            tag=latest
+          else
+            echo 'Stable releases must come from main. Only release candidates may use candidate_sha.' >&2
+            exit 1
+          fi
+          archive="$(npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP")"
+          mv "$RUNNER_TEMP/$archive" "$RUNNER_TEMP/obol-sdk.tgz"
+          for field in main module browser typings; do
+            entry="$(node -p 'require("./package.json")[process.argv[1]]' "$field")"
+            tar -tf "$RUNNER_TEMP/obol-sdk.tgz" "package/${entry#./}" >/dev/null
+          done
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        id: upload
+        with:
+          name: obol-sdk-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/obol-sdk.tgz
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    concurrency:
+      group: npm-publish-${{ needs.build.outputs.version }}
+      cancel-in-progress: false
+    environment: npm-publish
+    permissions:
+      id-token: write
+
+    steps:
       - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6
         with:
           node-version: '24'
           registry-url: 'https://registry.npmjs.org'
           scope: '@obolnetwork'
 
-      - name: Configure git
-        run: |
-          git config user.name "${GITHUB_ACTOR}"
-          git config user.email "${GITHUB_ACTOR}@users.noreply.github.com"
-
-      - name: get-npm-version
-        id: package-version
-        uses: martinbeentjes/npm-get-version-action@3cf273023a0dda27efcd3164bdfb51908dd46a5b # main
-
-      - name: Extract release notes
-        id: extract-release-notes
-        uses: ffurrer2/extract-release-notes@273da39a24fb7db106a35526c8162815faffd31d # v3.1.0
-
-      ############# TAG RELEASE ##############
-      - name: "Push tag v${{ steps.package-version.outputs.current-version }}"
-        uses: rickstaa/action-create-tag@a1c7777fcb2fee4f19b0f283ba888afa11678b72 # v1
-        id: tag_version
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          tag: "v${{ steps.package-version.outputs.current-version }}"
+          artifact-ids: ${{ needs.build.outputs.artifact }}
+          digest-mismatch: error
+          path: ${{ runner.temp }}
 
-      ############# GITHUB RELEASE ##############
-      - name: "Create a GitHub release v${{ steps.package-version.outputs.current-version }}"
-        uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd # v1
-        with:
-          tag: "v${{ steps.package-version.outputs.current-version }}"
-          name: "Release v${{ steps.package-version.outputs.current-version }}"
-          body: |
-            ## Release notes:
-            ${{ steps.extract-release-notes.outputs.release_notes }}
-          prerelease: ${{ contains(steps.package-version.outputs.current-version, '-rc.') }}
-
-      ############# NPM RELEASE ##############
-      - run: yarn install --frozen-lockfile --ignore-scripts
-      - run: yarn run build
-      - run: yarn run generate-typedoc
-      - name: Publish to NPM
-        run: |
-          VERSION="${{ steps.package-version.outputs.current-version }}"
-          if [[ "$VERSION" == *"-rc."* ]]; then
-            echo "Publishing RC version: $VERSION"
-            yarn run npm:publish:next
-          else
-            echo "Publishing stable version: $VERSION"
-            yarn run npm:publish
-          fi
+      - name: Publish the checked SDK tarball
         env:
-          HUSKY: 0
+          VERSION: ${{ needs.build.outputs.version }}
+          DIST_TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          archive="$RUNNER_TEMP/obol-sdk.tgz"
+          if ! npm publish "$archive" --ignore-scripts --tag "$DIST_TAG" --provenance; then
+            # A rerun can finish the GitHub release if this exact artifact reached npm.
+            integrity="$(npm view "@obolnetwork/obol-sdk@$VERSION" dist.integrity)"
+            expected="$(node -e 'const fs = require("node:fs"); const crypto = require("node:crypto"); console.log("sha512-" + crypto.createHash("sha512").update(fs.readFileSync(process.argv[1])).digest("base64"))' "$archive")"
+            test "$integrity" = "$expected"
+          fi
+
+  release:
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create GitHub release and tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.build.outputs.version }}
+          DIST_TAG: ${{ needs.build.outputs.tag }}
+          SOURCE_SHA: ${{ needs.build.outputs.sha }}
+          RELEASE_NOTES: ${{ needs.build.outputs.notes }}
+        run: |
+          args=("v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --title "Release v$VERSION" --notes "$RELEASE_NOTES")
+          if [[ "$DIST_TAG" == next ]]; then
+            args+=(--prerelease)
+          fi
+          gh release create "${args[@]}"
