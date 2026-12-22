@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file. Dates are displayed in UTC.
 
+#### [v2.16.3](https://github.com/ObolNetwork/obol-sdk/compare/v2.16.2...v2.16.3)
+
+> 7 December 2026
+
+- fix(cluster): `createClusterDefinition` refuses an empty `deposit_amounts` and amounts totalling less than 32 ETH with `PayloadValidationError`, before anything is signed. The Obol API and Charon refuse such a definition, so it used to fail only after the creator signed it. Omitting `deposit_amounts` (or `null`) still gives the default single 32 ETH deposit
+- fix(verification): cluster definition and lock hashing refuse a field over Charon's SSZ limits instead of hashing it: `uuid` 64 bytes, `name` 256, `version` 16, `timestamp` 32, `dkg_algorithm` 32, `consensus_protocol` 256, operator `enr` 1024 (strings measured in UTF-8 bytes); at most 256 operators, 65536 validators, 256 `deposit_amounts`, 65536 distributed validators, 256 public shares and 256 partial deposits each, 32 signatures per v1.11.0 signature list. `createClusterDefinition` (name and lists) and `acceptClusterDefinition` (`enr`) throw `PayloadValidationError` before signing, `clusterConfigOrDefinitionHash` / `clusterLockHash` throw an `Error` named `SszLimitError` (with `path`, `limit`, `length`, `unit`), and `validateClusterLock` returns `false` for such a lock. Values within the limits hash as before
+
 #### [v2.16.2](https://github.com/ObolNetwork/obol-sdk/compare/v2.16.1...v2.16.2)
 
 > 25 November 2026
