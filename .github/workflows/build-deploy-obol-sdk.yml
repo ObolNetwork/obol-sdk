@@ -1,4 +1,5 @@
 name: Publish Obol-SDK to NPM
+run-name: Publish ${{ inputs.candidate_sha || 'main' }}
 
 on:
   pull_request:
@@ -25,10 +26,10 @@ jobs:
     permissions:
       contents: read
       pull-requests: read
+    # Only the artifact and the notes leave this job. The candidate's code runs here
+    # (build, test), so the publish job reads the version and the dist-tag from the
+    # tarball and the release job takes its target from the inputs, not from here.
     outputs:
-      version: ${{ steps.pack.outputs.version }}
-      tag: ${{ steps.pack.outputs.tag }}
-      sha: ${{ steps.pack.outputs.sha }}
       artifact: ${{ steps.upload.outputs.artifact-id }}
       notes: ${{ steps.notes.outputs.release_notes }}
 
@@ -81,29 +82,14 @@ jobs:
         uses: ffurrer2/extract-release-notes@v3.1.0
 
       - name: Pack and check SDK
-        id: pack
-        env:
-          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
         run: |
           set -euo pipefail
-          version="$(node -p 'require("./package.json").version')"
-          if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]; then
-            tag=next
-          elif [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && -z "$CANDIDATE_SHA" && "$GITHUB_REF" == refs/heads/main ]]; then
-            tag=latest
-          else
-            echo 'Stable releases must come from main. Only release candidates may use candidate_sha.' >&2
-            exit 1
-          fi
           archive="$(npm pack --ignore-scripts --pack-destination "$RUNNER_TEMP")"
           mv "$RUNNER_TEMP/$archive" "$RUNNER_TEMP/obol-sdk.tgz"
           for field in main module browser typings; do
             entry="$(node -p 'require("./package.json")[process.argv[1]]' "$field")"
             tar -tf "$RUNNER_TEMP/obol-sdk.tgz" "package/${entry#./}" >/dev/null
           done
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
       - uses: actions/upload-artifact@v7.0.2
         id: upload
@@ -116,11 +102,14 @@ jobs:
     needs: build
     runs-on: ubuntu-latest
     concurrency:
-      group: npm-publish-${{ needs.build.outputs.version }}
+      group: npm-publish
       cancel-in-progress: false
     environment: npm-publish
     permissions:
       id-token: write
+    outputs:
+      version: ${{ steps.check.outputs.version }}
+      tag: ${{ steps.check.outputs.tag }}
 
     steps:
       - uses: actions/setup-node@v6.4.0
@@ -135,11 +124,33 @@ jobs:
           digest-mismatch: error
           path: ${{ runner.temp }}
 
+      - name: Read the version and choose the dist-tag
+        id: check
+        env:
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/obol-sdk.tgz"
+          name="$(tar -xOf "$archive" package/package.json | jq -r .name)"
+          version="$(tar -xOf "$archive" package/package.json | jq -r .version)"
+          [[ "$name" == "@obolnetwork/obol-sdk" ]]
+          if [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]; then
+            tag=next
+          elif [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && -z "$CANDIDATE_SHA" && "$GITHUB_REF" == refs/heads/main ]]; then
+            tag=latest
+          else
+            echo 'Stable releases must come from main. Only release candidates may use candidate_sha.' >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
       - name: Publish the checked SDK tarball
         env:
-          VERSION: ${{ needs.build.outputs.version }}
-          DIST_TAG: ${{ needs.build.outputs.tag }}
+          VERSION: ${{ steps.check.outputs.version }}
+          DIST_TAG: ${{ steps.check.outputs.tag }}
         run: |
+          set -euo pipefail
           archive="$RUNNER_TEMP/obol-sdk.tgz"
           if ! npm publish "$archive" --ignore-scripts --tag "$DIST_TAG" --provenance; then
             # A rerun can finish the GitHub release if this exact artifact reached npm.
@@ -157,9 +168,9 @@ jobs:
       - name: Create GitHub release and tag
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.build.outputs.version }}
-          DIST_TAG: ${{ needs.build.outputs.tag }}
-          SOURCE_SHA: ${{ needs.build.outputs.sha }}
+          VERSION: ${{ needs.publish.outputs.version }}
+          DIST_TAG: ${{ needs.publish.outputs.tag }}
+          SOURCE_SHA: ${{ inputs.candidate_sha || github.event.pull_request.merge_commit_sha || github.sha }}
           RELEASE_NOTES: ${{ needs.build.outputs.notes }}
         run: |
           args=("v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --title "Release v$VERSION" --notes "$RELEASE_NOTES")
