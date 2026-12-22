@@ -128,7 +128,7 @@ Cluster files follow distributed-validator-specs `cluster-files.md`. Supported d
 `v1.7.0`, `v1.8.0`, `v1.10.0`, `v1.11.0`, `v1.12.0`; default `v1.11.0` (until the Obol API accepts v1.12.0). v1.12.0
 is v1.11.0 plus `builders: { url }[]`, hashed as definition field 15 (`List[ByteList[2048], 32]` of the URLs, as
 written) before `config_hash`; a missing or `null` `builders` hashes as `[]`. Its locks hash as v1.11.0 locks.
-(v1.12.0: unreleased, Charon v2.0.0-rc7) EIP-712 domain `{ name: "Obol", version: "1", chainId }`
+(v1.12.0: 3.0.0-rc.18, Charon v2.0.0-rc7) EIP-712 domain `{ name: "Obol", version: "1", chainId }`
 (chain-bound) for config hash and ENR signatures; without `chainId` for terms.
 
 ### cluster.definitionFlow
@@ -178,7 +178,7 @@ Checks:
    applies the API's rule before signing: `null` / absent, or each amount whole gwei from 1 ETH to 32 ETH (2048 ETH
    with `compounding`), not empty, totalling at least 32 ETH.
 5. No unknown fields. (2.15 `additionalProperties: false`)
-6. `builders` (unreleased): only for v1.12.0; on an earlier version a non-empty list is `PAYLOAD_INVALID` (path
+6. `builders` (3.0.0-rc.18): only for v1.12.0; on an earlier version a non-empty list is `PAYLOAD_INVALID` (path
    `builders`, issue `builders_unsupported`) and the definition has no `builders` field. On v1.12.0 at most 32, and
    each URL passes `cluster.builderUrlProblem`: `http://` or `https://`, printable ASCII, a host and an optional port,
    at most 2048 bytes, not an exact duplicate (Charon `ValidateBuilderURLs`); and, since the definition is public, no
@@ -403,7 +403,7 @@ Tag: `pure`. The v1.12.0 builder URL rule of `prepareDefinition` check 6, for fo
 unknown)`: why `url` cannot be a definition builder URL, or `null`; the reason does not repeat the URL.
 `builderUrlIssues(urls: unknown[])`: `{ index, reason }[]` for the list length (over `MAX_BUILDERS` = 32), each URL
 and exact duplicates; `[]` when the list can go into a v1.12.0 definition. Never throw. `MAX_BUILDER_URL_BYTES` =
-2048. (unreleased; 2.x `builderUrlProblem` / `builderUrlIssues`)
+2048. (3.0.0-rc.18; 2.x `builderUrlProblem` / `builderUrlIssues`)
 
 ### isValidTypedDataSignature
 
