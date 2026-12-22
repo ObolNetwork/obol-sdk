@@ -55,7 +55,7 @@ describe('v1.9.0 cluster files are unsupported, and say so', () => {
       },
     ]);
     expect(error.hint).toBe(
-      'Supported versions: v1.6.0, v1.7.0, v1.8.0, v1.10.0, v1.11.0',
+      'Supported versions: v1.6.0, v1.7.0, v1.8.0, v1.10.0, v1.11.0, v1.12.0',
     );
   });
 

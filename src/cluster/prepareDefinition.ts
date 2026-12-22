@@ -7,11 +7,14 @@ import {
   ZERO_ADDRESS,
   sameAddress,
 } from '../schema.js';
+import { payloadInvalid } from '../errors.js';
 import { definitionHash } from './hash.js';
+import { builderUrlIssues, MAX_BUILDERS } from './builderUrls.js';
 import {
   DEFAULT_DEFINITION_VERSION,
   PrepareDefinitionSchema,
   CREATABLE_DEFINITION_VERSIONS,
+  type ClusterBuilder,
   type ClusterDefinition,
   type PreparedDefinition,
 } from './schema.js';
@@ -93,6 +96,75 @@ export const assertDefinitionDepositAmounts = (
   assertDepositAmountsTotal(amounts, path);
 };
 
+/**
+ * The builder rules of `prepareDefinition` for a definition built elsewhere
+ * (cluster.create with `{ definition, configHash }`), before the wallet signs
+ * it: `builders` only on v1.12.0, each URL as `builderUrlProblem` allows.
+ * @throws PAYLOAD_INVALID (issue `builders_unsupported`, `builder_url_invalid`)
+ */
+export const assertDefinitionBuilders = (
+  definition: ClusterDefinition,
+): void => {
+  checkDefinitionBuilders(
+    definition.builders,
+    definition.version,
+    'definition.builders',
+  );
+};
+
+/** Definition versions with a `builders` field (Charon `SupportBuilders`). */
+const BUILDER_VERSIONS: readonly string[] = ['v1.12.0'];
+
+/** Whether a definition of `version` has a `builders` field (v1.12.0). */
+export const definitionHasBuilders = (version: string): boolean =>
+  BUILDER_VERSIONS.includes(version);
+
+/**
+ * A definition's builders: only v1.12.0 has them, at most 32, and each URL
+ * must pass `builderUrlIssues` (no credentials, no duplicates). Checked
+ * before anything is signed, since the definition is public and its config
+ * hash covers each URL. Returns the list to write into the definition:
+ * `[]` when omitted on v1.12.0 (Charon writes `[]`), `undefined` before
+ * v1.12.0, which has no such field.
+ * @throws PAYLOAD_INVALID (issue `builders_unsupported` before v1.12.0,
+ *   `builder_url_invalid` for a URL or a list over 32)
+ */
+export const checkDefinitionBuilders = (
+  builders: readonly ClusterBuilder[] | null | undefined,
+  version: string,
+  path: string,
+): ClusterBuilder[] | undefined => {
+  if (!definitionHasBuilders(version)) {
+    if (builders !== undefined && builders !== null && builders.length > 0) {
+      throw invalid(
+        path,
+        `must be empty: definition version ${version} has no builders (${BUILDER_VERSIONS.join(', ')} has)`,
+        'builders_unsupported',
+      );
+    }
+    return undefined;
+  }
+  const list = builders ?? [];
+  if (list.length > MAX_BUILDERS) {
+    throw invalid(
+      path,
+      `must NOT have more than ${MAX_BUILDERS} builders, has ${list.length}`,
+      'builder_url_invalid',
+    );
+  }
+  const issues = builderUrlIssues(list.map(b => b.url));
+  if (issues.length > 0) {
+    throw payloadInvalid(
+      issues.map(i => ({
+        path: `${path}[${i.index}].url`,
+        message: i.reason,
+        issue: 'builder_url_invalid',
+      })),
+    );
+  }
+  return list.map(b => ({ url: b.url }));
+};
+
 const randomUuid = (): string => globalThis.crypto.randomUUID();
 
 /** Threshold for `n` operators: ceil(2n / 3). */
@@ -107,7 +179,11 @@ export const thresholdFor = (operators: number): number =>
  * unique (case-insensitive) and either all set or all empty (solo and Charon
  * flows); at least 1 validator with non-zero fee recipient and withdrawal
  * addresses; deposit amounts that are whole gwei and one of 1 or 32 ETH (1,
- * 8, 32 or 256 ETH with `compounding`); no unknown fields.
+ * 8, 32 or 256 ETH with `compounding`); `builders` only for v1.12.0, each URL
+ * as `builderUrlProblem` allows and none repeated; no unknown fields.
+ *
+ * A v1.12.0 definition gets `builders: []` when none are given; earlier
+ * versions have no `builders` field.
  *
  * @throws PAYLOAD_INVALID, UNSUPPORTED_CHAIN for an unknown `chainId`.
  */
@@ -157,6 +233,8 @@ export const prepareDefinition = (input: unknown): PreparedDefinition => {
     assertDepositAmountsTotal(args.depositAmounts, 'depositAmounts');
   }
 
+  const builders = checkDefinitionBuilders(args.builders, version, 'builders');
+
   const chain = getObolChain(args.chainId);
   const definition: ClusterDefinition = {
     name: args.name,
@@ -171,6 +249,7 @@ export const prepareDefinition = (input: unknown): PreparedDefinition => {
     compounding,
     target_gas_limit: args.targetGasLimit ?? DEFAULT_TARGET_GAS_LIMIT,
     consensus_protocol: args.consensusProtocol ?? '',
+    ...(builders !== undefined ? { builders } : {}),
     fork_version: chain.forkVersion,
     dkg_algorithm: DKG_ALGORITHM,
     version,

@@ -3,6 +3,27 @@
   "$id": "https://github.com/ObolNetwork/obol-sdk/spec/schemas/cluster.definition.json",
   "title": "cluster.definition",
   "properties": {
+    "builders": {
+      "anyOf": [
+        {
+          "items": {
+            "properties": {
+              "url": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "url"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
     "compounding": {
       "type": "boolean"
     },

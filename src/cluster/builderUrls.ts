@@ -1,0 +1,148 @@
+/**
+ * Builder URL checks for v1.12.0 cluster definitions.
+ *
+ * Charon (v2.0.0-rc7, `proposerconfig.ValidateBuilderURLs`) refuses, at
+ * create and DKG time: more than 32 URLs, a URL that is not http(s) with a
+ * host, an exact duplicate, a URL over 2048 bytes, and a host it cannot derive
+ * builder auth data from (`eth2util.BuilderAuthData`: non-ASCII or empty).
+ *
+ * The definition is public and its config hash covers each URL as written, so
+ * on top of Charon's rules these checks refuse anything that could carry a
+ * credential: a password, a username other than the relay's 0x BLS public
+ * key, a query string or a fragment. Charon may settle a stricter canonical
+ * form before v2.0.0; these checks will follow it.
+ */
+import { SSZ_LIMITS } from '../internal/verification/limits.js';
+
+/** At most this many builders in a definition (Charon `sszMaxBuilders`). */
+export const MAX_BUILDERS = SSZ_LIMITS.builders;
+
+/** At most this many bytes per builder URL (Charon `MaxBuilderURLSize`). */
+export const MAX_BUILDER_URL_BYTES = SSZ_LIMITS.builder_url;
+
+const encoder = new TextEncoder();
+
+// scheme, authority (up to the first /, ? or #), rest.
+const URL_PARTS = /^(https?):\/\/([^/?#]*)(.*)$/;
+const PRINTABLE_ASCII = /^[\x21-\x7e]+$/;
+const RELAY_PUBKEY = /^0x[0-9a-fA-F]{96}$/;
+const HOSTNAME = /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/;
+const PORT = /^[0-9]{1,5}$/;
+
+/**
+ * Why `url` cannot be a cluster definition builder URL, or `null` if it can:
+ * `http://` or `https://`, printable ASCII, a host and an optional port, at
+ * most `MAX_BUILDER_URL_BYTES` bytes, with no password, no username
+ * other than the relay's 0x BLS public key, no query string and no fragment.
+ * The reason does not repeat the URL, which may hold a credential.
+ *
+ * Tag: `pure`.
+ */
+export const builderUrlProblem = (url: unknown): string | null => {
+  if (typeof url !== 'string' || url === '') {
+    return 'must be a non-empty string';
+  }
+  if (encoder.encode(url).length > MAX_BUILDER_URL_BYTES) {
+    return `must NOT be longer than ${MAX_BUILDER_URL_BYTES} bytes`;
+  }
+  if (!PRINTABLE_ASCII.test(url)) {
+    return 'must be printable ASCII without spaces (encode an internationalised host as punycode)';
+  }
+  const parts = URL_PARTS.exec(url);
+  if (parts === null) {
+    return 'must start with http:// or https://';
+  }
+  const [, , authority, rest] = parts;
+  if (rest.includes('?')) {
+    return 'must NOT have a query string';
+  }
+  if (rest.includes('#')) {
+    return 'must NOT have a fragment';
+  }
+
+  let hostPort = authority;
+  const at = authority.lastIndexOf('@');
+  if (at >= 0) {
+    const userinfo = authority.slice(0, at);
+    hostPort = authority.slice(at + 1);
+    if (userinfo.includes(':')) {
+      return 'must NOT have a password';
+    }
+    if (!RELAY_PUBKEY.test(userinfo)) {
+      return "must NOT have a username other than the relay's 0x-prefixed BLS public key";
+    }
+  }
+
+  let host: string;
+  let port: string | undefined;
+  if (hostPort.startsWith('[')) {
+    const close = hostPort.indexOf(']');
+    if (close < 0) return 'has an unterminated IPv6 literal';
+    host = hostPort.slice(0, close + 1);
+    const after = hostPort.slice(close + 1);
+    if (after !== '') {
+      if (!after.startsWith(':')) return 'has an invalid host';
+      port = after.slice(1);
+    }
+    try {
+      // The URL parser checks the literal is an IPv6 address.
+      // eslint-disable-next-line no-new
+      new URL(`http://${host}/`);
+    } catch {
+      return 'has an invalid IPv6 literal';
+    }
+    if (host.includes('%')) return 'must NOT have an IPv6 zone';
+  } else {
+    const colon = hostPort.indexOf(':');
+    host = colon >= 0 ? hostPort.slice(0, colon) : hostPort;
+    port = colon >= 0 ? hostPort.slice(colon + 1) : undefined;
+    if (host === '') return 'must have a host';
+    if (!HOSTNAME.test(host)) return 'has an invalid host';
+  }
+  if (port !== undefined && (!PORT.test(port) || Number(port) > 65535)) {
+    return 'has an invalid port';
+  }
+  return null;
+};
+
+/** A builder list entry that cannot go into a definition. */
+export interface BuilderUrlIssue {
+  /** Index in the builders list. */
+  index: number;
+  /** What is wrong with it; never repeats the URL. */
+  reason: string;
+}
+
+/**
+ * Every problem with a definition's builder URLs: the list length (at most
+ * `MAX_BUILDERS`), each URL (`builderUrlProblem`) and exact
+ * duplicates. Empty when the list can go into a v1.12.0 definition. Order is
+ * free: Charon sorts the URLs when it builds the proposer config, but hashes
+ * them as listed.
+ *
+ * Tag: `pure`.
+ */
+export const builderUrlIssues = (
+  urls: readonly unknown[],
+): BuilderUrlIssue[] => {
+  const issues: BuilderUrlIssue[] = [];
+  if (urls.length > MAX_BUILDERS) {
+    issues.push({
+      index: MAX_BUILDERS,
+      reason: `must NOT have more than ${MAX_BUILDERS} builders, has ${urls.length}`,
+    });
+  }
+  const seen = new Set<string>();
+  urls.forEach((url, index) => {
+    const reason = builderUrlProblem(url);
+    if (reason !== null) {
+      issues.push({ index, reason });
+      return;
+    }
+    if (seen.has(url as string)) {
+      issues.push({ index, reason: 'is a duplicate' });
+    }
+    seen.add(url as string);
+  });
+  return issues;
+};

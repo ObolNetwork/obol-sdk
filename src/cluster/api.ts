@@ -28,6 +28,7 @@ import {
 } from './eip712.js';
 import { definitionHash } from './hash.js';
 import {
+  assertDefinitionBuilders,
   assertDefinitionDepositAmounts,
   prepareDefinition,
 } from './prepareDefinition.js';
@@ -173,7 +174,9 @@ const isPrepared = (input: unknown): input is PreparedDefinition =>
  * @returns The config hash.
  * @throws WALLET_REQUIRED, CHAIN_MISMATCH, PAYLOAD_INVALID (`creator`;
  *   `deposit_amounts_invalid`: empty, out of range or totalling less than
- *   32 ETH, which the Obol API refuses),
+ *   32 ETH, which the Obol API refuses; `builders_unsupported` before
+ *   v1.12.0, `builder_url_invalid` for a builder URL `builderUrlProblem`
+ *   refuses),
  *   DEFINITION_INVALID, API_DISABLED, API_* (API_CONFLICT: it exists; read
  *   it with `cluster.get`; API_UNAUTHORIZED: terms not accepted).
  */
@@ -191,6 +194,7 @@ export const create = async (ctx: Context, input: unknown): Promise<Hex> => {
     // prepareDefinition checks these for its own output; a definition built
     // elsewhere is checked here, before the wallet signs it.
     assertDefinitionDepositAmounts(prepared.definition);
+    assertDefinitionBuilders(prepared.definition);
   } else {
     prepared = prepareDefinition({
       creator: address,

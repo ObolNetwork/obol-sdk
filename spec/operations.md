@@ -125,7 +125,10 @@ one module to it, so an app that needs one module does not load the others (no B
 ## cluster
 
 Cluster files follow distributed-validator-specs `cluster-files.md`. Supported definition versions: `v1.6.0`,
-`v1.7.0`, `v1.8.0`, `v1.10.0`, `v1.11.0`; default `v1.11.0`. EIP-712 domain `{ name: "Obol", version: "1", chainId }`
+`v1.7.0`, `v1.8.0`, `v1.10.0`, `v1.11.0`, `v1.12.0`; default `v1.11.0` (until the Obol API accepts v1.12.0). v1.12.0
+is v1.11.0 plus `builders: { url }[]`, hashed as definition field 15 (`List[ByteList[2048], 32]` of the URLs, as
+written) before `config_hash`; a missing or `null` `builders` hashes as `[]`. Its locks hash as v1.11.0 locks.
+(v1.12.0: unreleased, Charon v2.0.0-rc7) EIP-712 domain `{ name: "Obol", version: "1", chainId }`
 (chain-bound) for config hash and ENR signatures; without `chainId` for terms.
 
 ### cluster.definitionFlow
@@ -143,8 +146,8 @@ Computation" / "Lock Hash Computation" for the file's `version`; `computeDefinit
 signatures included. Unsupported version: `DEFINITION_INVALID` (issue `version_unsupported`). A field over Charon's
 SSZ limit (`cluster/ssz.go`; strings in UTF-8 bytes: `name` 256, `uuid` 64, `version` 16, `timestamp` 32,
 `dkg_algorithm` 32, `consensus_protocol` 256, operator `enr` 1024; lists: `operators` 256, `validators` 65536,
-`deposit_amounts` 256, v1.11.0 signature lists 32, `distributed_validators` 65536, `public_shares` 256,
-`partial_deposit_data` 256) has no hash: `PAYLOAD_INVALID`, issue `ssz_limit_exceeded`, with the field's path
+`deposit_amounts` 256, v1.11.0+ signature lists 32, v1.12.0 `builders` 32 and each builder `url` 2048 bytes,
+`distributed_validators` 65536, `public_shares` 256, `partial_deposit_data` 256) has no hash: `PAYLOAD_INVALID`, issue `ssz_limit_exceeded`, with the field's path
 (before 3.0.0-rc.17 it was hashed as if within the limit). Vectors: `cluster_hashing.json` (all cases).
 
 ### cluster.prepareDefinition
@@ -155,14 +158,14 @@ Inputs:
 
 ```
 { name: string, operators: { address: Address }[], validators: { feeRecipientAddress: Address, withdrawalAddress: Address }[],
-  depositAmounts: bigint[]?, compounding: bool? (false), targetGasLimit: uint? (200000000),
-  consensusProtocol: "" | "qbft" ? (""), version: string? ("v1.11.0"),
+  depositAmounts: bigint[]?, compounding: bool? (false), targetGasLimit: uint? (200000000, every version),
+  consensusProtocol: "" | "qbft" ? (""), version: string? ("v1.11.0"), builders: { url: string }[]? (v1.12.0, max 32),
   creator: Address, chainId: uint, uuid: string?, timestamp: string? }   # uuid / timestamp generated when absent
 ```
 
 Checks:
 
-1. `version` is v1.10.0 or later (`v1.10.0`, `v1.11.0`), else `PAYLOAD_INVALID` (path `version`). Older versions sign less
+1. `version` is v1.10.0 or later (`v1.10.0`, `v1.11.0`, `v1.12.0`), else `PAYLOAD_INVALID` (path `version`). Older versions sign less
    of the definition: they remain hashable and verifiable (`computeConfigHash`, `verifyLock`) for existing clusters, but
    are not created, and the Obol API rejects them for new clusters.
 2. At least 4 operators; addresses valid, unique case-insensitively; either all set or all empty (solo / Charon
@@ -175,8 +178,16 @@ Checks:
    applies the API's rule before signing: `null` / absent, or each amount whole gwei from 1 ETH to 32 ETH (2048 ETH
    with `compounding`), not empty, totalling at least 32 ETH.
 5. No unknown fields. (2.15 `additionalProperties: false`)
+6. `builders` (unreleased): only for v1.12.0; on an earlier version a non-empty list is `PAYLOAD_INVALID` (path
+   `builders`, issue `builders_unsupported`) and the definition has no `builders` field. On v1.12.0 at most 32, and
+   each URL passes `cluster.builderUrlProblem`: `http://` or `https://`, printable ASCII, a host and an optional port,
+   at most 2048 bytes, not an exact duplicate (Charon `ValidateBuilderURLs`); and, since the definition is public, no
+   password, no username other than the relay's 0x BLS public key, no query string and no fragment. Else
+   `PAYLOAD_INVALID` (path `builders[i].url`, issue `builder_url_invalid`; the message does not repeat the URL).
+   v1.12.0 without `builders` writes `builders: []`. `cluster.create` with an already prepared `{ definition,
+   configHash }` applies the same rule (path `definition.builders…`) before signing.
 
-Output: `{ definition, configHash }` with `threshold = ceil(2n/3)` for n operators, `num_validators`, `fork_version`
+Output: `{ definition, configHash }` with `threshold = ceil(2n/3)` for n operators, `builders` on v1.12.0, `num_validators`, `fork_version`
 of the chain, `dkg_algorithm: "default"`, `creator.address`, amounts written in gwei. (2.15)
 
 ### cluster.create
@@ -385,6 +396,14 @@ Tag: `pure`. `parseEnr(enr)`: decodes a text ENR (`enr:` + base64url RLP, EIP-77
 `ENR.decodeTxt`; output `{ publicKey: Hex (33-byte compressed secp256k1), nodeId: Hex, seq: bigint, ip?, tcp?, udp?
 }`; anything else: `PAYLOAD_INVALID` (path `enr`). `isValidEnr(value)`: `true` iff `parseEnr` would succeed; never
 throws; whitespace is not trimmed. (new in 3.0.0-rc.5; 2.x re-exported the `@chainsafe/enr` class)
+
+### cluster.builderUrlProblem / cluster.builderUrlIssues
+
+Tag: `pure`. The v1.12.0 builder URL rule of `prepareDefinition` check 6, for forms. `builderUrlProblem(url:
+unknown)`: why `url` cannot be a definition builder URL, or `null`; the reason does not repeat the URL.
+`builderUrlIssues(urls: unknown[])`: `{ index, reason }[]` for the list length (over `MAX_BUILDERS` = 32), each URL
+and exact duplicates; `[]` when the list can go into a v1.12.0 definition. Never throw. `MAX_BUILDER_URL_BYTES` =
+2048. (unreleased; 2.x `builderUrlProblem` / `builderUrlIssues`)
 
 ### isValidTypedDataSignature
 

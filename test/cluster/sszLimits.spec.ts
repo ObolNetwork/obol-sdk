@@ -104,6 +104,25 @@ describe('SSZ field limits', () => {
     );
   });
 
+  it('applies the v1.11.0 limits to v1.12.0 too', () => {
+    const v12 = (): any => ({ ...definition(), version: 'v1.12.0' });
+    const amounts = v12();
+    amounts.deposit_amounts = Array.from({ length: 257 }, () => '1000000000');
+    expectLimit(() => computeConfigHash(amounts), 'definition.deposit_amounts');
+    const protocol = v12();
+    protocol.consensus_protocol = 'a'.repeat(257);
+    expectLimit(
+      () => computeConfigHash(protocol),
+      'definition.consensus_protocol',
+    );
+    const signatures = v12();
+    signatures.operators[0].enr_signature = '0x' + '11'.repeat(65 * 33);
+    expectLimit(
+      () => computeDefinitionHash(signatures),
+      'definition.operators[0].enr_signature',
+    );
+  });
+
   it('refuses more than 32 signatures in a v1.11.0 signature list', () => {
     const over = definition();
     over.creator.config_signature = '0x' + '11'.repeat(65 * 33);

@@ -2,6 +2,30 @@
 
 All notable changes to this project will be documented in this file. Dates are displayed in UTC.
 
+#### Unreleased
+
+**Added**
+
+- Cluster definition v1.12.0, which Charon v2.0.0-rc7 creates by default. It adds `builders`, a list of `{ url }`,
+  hashed as definition field 15 (`List[ByteList[2048], 32]` of the URLs as written) before `config_hash`; locks hash
+  as in v1.11.0. `computeConfigHash`, `computeDefinitionHash`, `computeLockHash`, `verifyDefinition`, `verifyLock`,
+  `isValidLock` and `deposits.fromLock` handle v1.12.0 and reproduce Charon's own test vectors; a lock made with
+  `charon create cluster` (two builders) passes `verifyLock` at the `full` level. A missing or `null` `builders`
+  hashes like `[]`. The SSZ limits gain 32 builders and 2048 bytes per URL (`ssz_limit_exceeded`), and v1.12.0 gets
+  the `deposit_amounts`, `consensus_protocol` and signature-list limits of v1.11.0.
+- `cluster.prepareDefinition({ ..., version: 'v1.12.0' })` takes optional `builders` (`{ url }[]`, at most 32) and
+  writes `builders: []` when none are given; `cluster.accept` joins v1.12.0 definitions. Each URL must be `http://`
+  or `https://` with an ASCII host and an optional port, at most 2048 bytes, and not repeated. Because the
+  definition is public, a URL with a password, a username other than the relay's 0x BLS public key, a query string
+  or a fragment is refused: `PAYLOAD_INVALID`, path `builders[i].url`, issue `builder_url_invalid`. `builders` on a
+  version before v1.12.0 is `PAYLOAD_INVALID` (issue `builders_unsupported`); those definitions have no `builders`
+  field. `cluster.create` with an already prepared `{ definition, configHash }` applies the same checks before the
+  wallet signs. `target_gas_limit` still defaults to 200,000,000 for every version.
+- `cluster.builderUrlProblem`, `cluster.builderUrlIssues`, `cluster.MAX_BUILDERS`, `cluster.MAX_BUILDER_URL_BYTES`
+  and the `BuilderUrlIssue` / `ClusterBuilder` types: the same URL checks, for forms.
+- `DEFAULT_DEFINITION_VERSION` stays v1.11.0 until the Obol API accepts v1.12.0; pass `version: 'v1.12.0'` until
+  then.
+
 #### [v3.0.0-rc.17](https://github.com/ObolNetwork/obol-sdk/compare/v3.0.0-rc.16...v3.0.0-rc.17)
 
 **Breaking**
