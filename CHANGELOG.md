@@ -15,12 +15,14 @@ All notable changes to this project will be documented in this file. Dates are d
   the `deposit_amounts`, `consensus_protocol` and signature-list limits of v1.11.0.
 - `cluster.prepareDefinition({ ..., version: 'v1.12.0' })` takes optional `builders` (`{ url }[]`, at most 32) and
   writes `builders: []` when none are given; `cluster.accept` joins v1.12.0 definitions. Each URL must be `http://`
-  or `https://` with an ASCII host and an optional port, at most 2048 bytes, and not repeated. Because the
+  or `https://` with an ASCII host and an optional port, at most 2048 bytes, with valid percent-escapes (Go's
+  `url.Parse`, which Charon uses, refuses others), and not repeated. Because the
   definition is public, a URL with a password, a username other than the relay's 0x BLS public key, a query string
   or a fragment is refused: `PAYLOAD_INVALID`, path `builders[i].url`, issue `builder_url_invalid`. `builders` on a
   version before v1.12.0 is `PAYLOAD_INVALID` (issue `builders_unsupported`); those definitions have no `builders`
   field. `cluster.create` with an already prepared `{ definition, configHash }` applies the same checks before the
-  wallet signs. `target_gas_limit` still defaults to 200,000,000 for every version.
+  wallet signs, and there a builder entry may have only `url` (Charon's JSON decoding matches keys
+  case-insensitively). `target_gas_limit` still defaults to 200,000,000 for every version.
 - `cluster.builderUrlProblem`, `cluster.builderUrlIssues`, `cluster.MAX_BUILDERS`, `cluster.MAX_BUILDER_URL_BYTES`
   and the `BuilderUrlIssue` / `ClusterBuilder` types: the same URL checks, for forms.
 - `DEFAULT_DEFINITION_VERSION` stays v1.11.0 until the Obol API accepts v1.12.0; pass `version: 'v1.12.0'` until

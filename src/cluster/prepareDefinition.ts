@@ -105,6 +105,18 @@ export const assertDefinitionDepositAmounts = (
 export const assertDefinitionBuilders = (
   definition: ClusterDefinition,
 ): void => {
+  // Only `url`: charon's JSON decoder matches keys case-insensitively, so a
+  // second key such as `URL` could be the one it hashes.
+  (definition.builders ?? []).forEach((builder, i) => {
+    const extra = Object.keys(builder ?? {}).filter(key => key !== 'url');
+    if (extra.length > 0) {
+      throw invalid(
+        `definition.builders[${i}]`,
+        `must have only a url, has ${extra.join(', ')}`,
+        'builder_url_invalid',
+      );
+    }
+  });
   checkDefinitionBuilders(
     definition.builders,
     definition.version,

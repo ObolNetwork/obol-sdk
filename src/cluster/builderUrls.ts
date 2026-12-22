@@ -7,9 +7,10 @@
  * builder auth data from (`eth2util.BuilderAuthData`: non-ASCII or empty).
  *
  * The definition is public and its config hash covers each URL as written, so
- * on top of Charon's rules these checks refuse anything that could carry a
- * credential: a password, a username other than the relay's 0x BLS public
- * key, a query string or a fragment. Charon may settle a stricter canonical
+ * on top of Charon's rules these checks refuse the common
+ * credential forms: a password, a username other than the relay's 0x BLS
+ * public key, a query string or a fragment. A token in a URL path cannot be
+ * told apart from a path, so it is not refused. Charon may settle a stricter canonical
  * form before v2.0.0; these checks will follow it.
  */
 import { SSZ_LIMITS } from '../internal/verification/limits.js';
@@ -28,6 +29,7 @@ const PRINTABLE_ASCII = /^[\x21-\x7e]+$/;
 const RELAY_PUBKEY = /^0x[0-9a-fA-F]{96}$/;
 const HOSTNAME = /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/;
 const PORT = /^[0-9]{1,5}$/;
+const INVALID_PERCENT_ESCAPE = /%(?![0-9A-Fa-f]{2})/;
 
 /**
  * Why `url` cannot be a cluster definition builder URL, or `null` if it can:
@@ -58,6 +60,11 @@ export const builderUrlProblem = (url: unknown): string | null => {
   }
   if (rest.includes('#')) {
     return 'must NOT have a fragment';
+  }
+  // Go's url.Parse, which charon uses, refuses a '%' not followed by two
+  // hex digits.
+  if (INVALID_PERCENT_ESCAPE.test(rest)) {
+    return 'has an invalid percent-escape in its path';
   }
 
   let hostPort = authority;
@@ -133,16 +140,19 @@ export const builderUrlIssues = (
     });
   }
   const seen = new Set<string>();
-  urls.forEach((url, index) => {
+  // By index, not forEach: a sparse array's holes are entries too (JSON
+  // writes them as null).
+  for (let index = 0; index < urls.length; index++) {
+    const url = urls[index];
     const reason = builderUrlProblem(url);
     if (reason !== null) {
       issues.push({ index, reason });
-      return;
+      continue;
     }
     if (seen.has(url as string)) {
       issues.push({ index, reason: 'is a duplicate' });
     }
     seen.add(url as string);
-  });
+  }
   return issues;
 };
