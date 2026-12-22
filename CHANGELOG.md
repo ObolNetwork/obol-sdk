@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file. Dates are displayed in UTC.
 
+#### [v2.17.1](https://github.com/ObolNetwork/obol-sdk/compare/v2.17.0...v2.17.1)
+
+> 22 December 2026
+
+- fix(cluster): v1.12.0 builder URLs must be in canonical form, `http(s)://[0x<relay BLS public key>@]<host>[:<port>]`: all lowercase, no path (not even a trailing slash) and no default port (443 for https, 80 for http), in addition to the rules 2.17.0 brought in (no password, query string or fragment). A token can no longer hide in a path of the public definition, and one builder is one string, so `https://Relay.example` and `https://relay.example/` can't both be listed. `builderUrlProblem` / `builderUrlIssues` and `createClusterDefinition` apply it; verifying existing definitions and locks still checks builders by hash only
+
 #### [v2.17.0](https://github.com/ObolNetwork/obol-sdk/compare/v2.16.3...v2.17.0)
 
 > 22 December 2026

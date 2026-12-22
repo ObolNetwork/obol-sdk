@@ -7,11 +7,14 @@
  * builder auth data from (`eth2util.BuilderAuthData`: non-ASCII or empty).
  *
  * The definition is public and its config hash covers each URL as written, so
- * on top of charon's rules these checks refuse the common
- * credential forms: a password, a username other than the relay's 0x BLS
- * public key, a query string or a fragment. A token in a URL path cannot be
- * told apart from a path, so it is not refused. Charon may settle a stricter canonical
- * form before v2.0.0; these checks will follow it.
+ * on top of charon's rules a URL must be in canonical form:
+ *
+ *     http(s)://[0x<relay BLS public key>@]<host>[:<port>]
+ *
+ * all lowercase, with no path (not even a trailing slash), query string,
+ * fragment or password, and no default port (443 for https, 80 for http).
+ * That keeps credentials out of the public definition (a token can't hide in
+ * a path) and makes one builder one string, so duplicates are exact matches.
  */
 import { SSZ_LIMITS } from './verification/sszLimits.js';
 
@@ -28,8 +31,8 @@ const URL_PARTS = /^(https?):\/\/([^/?#]*)(.*)$/;
 const PRINTABLE_ASCII = /^[\x21-\x7e]+$/;
 const RELAY_PUBKEY = /^0x[0-9a-fA-F]{96}$/;
 const HOSTNAME = /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/;
-const PORT = /^[0-9]{1,5}$/;
-const INVALID_PERCENT_ESCAPE = /%(?![0-9A-Fa-f]{2})/;
+const PORT = /^[1-9][0-9]{0,4}$/;
+const DEFAULT_PORT: Record<string, string> = { http: '80', https: '443' };
 
 /**
  * Why `url` cannot be a cluster definition builder URL, or `null` if it
@@ -49,17 +52,18 @@ export const builderUrlProblem = (url: unknown): string | null => {
   if (parts === null) {
     return 'must start with http:// or https://';
   }
-  const [, , authority, rest] = parts;
+  const [, scheme, authority, rest] = parts;
   if (rest.includes('?')) {
     return 'must NOT have a query string';
   }
   if (rest.includes('#')) {
     return 'must NOT have a fragment';
   }
-  // Go's url.Parse, which charon uses, refuses a '%' not followed by two
-  // hex digits.
-  if (INVALID_PERCENT_ESCAPE.test(rest)) {
-    return 'has an invalid percent-escape in its path';
+  if (rest === '/') {
+    return 'must NOT end with a slash';
+  }
+  if (rest !== '') {
+    return 'must NOT have a path';
   }
 
   let hostPort = authority;
@@ -72,6 +76,9 @@ export const builderUrlProblem = (url: unknown): string | null => {
     }
     if (!RELAY_PUBKEY.test(userinfo)) {
       return "must NOT have a username other than the relay's 0x-prefixed BLS public key";
+    }
+    if (userinfo !== userinfo.toLowerCase()) {
+      return 'must be lowercase';
     }
   }
 
@@ -86,23 +93,33 @@ export const builderUrlProblem = (url: unknown): string | null => {
       if (!after.startsWith(':')) return 'has an invalid host';
       port = after.slice(1);
     }
+    if (host.includes('%')) return 'must NOT have an IPv6 zone';
+    let parsed: string;
     try {
-      // The URL parser checks the literal is an IPv6 address.
-      // eslint-disable-next-line no-new
-      new URL(`http://${host}/`);
+      // The URL parser checks the literal and writes it in its compressed,
+      // lowercase form, as charon's BuilderAuthData does.
+      parsed = new URL(`http://${host}/`).hostname;
     } catch {
       return 'has an invalid IPv6 literal';
     }
-    if (host.includes('%')) return 'must NOT have an IPv6 zone';
+    if (parsed !== host) {
+      return 'must write its IPv6 address in compressed lowercase form';
+    }
   } else {
     const colon = hostPort.indexOf(':');
     host = colon >= 0 ? hostPort.slice(0, colon) : hostPort;
     port = colon >= 0 ? hostPort.slice(colon + 1) : undefined;
     if (host === '') return 'must have a host';
     if (!HOSTNAME.test(host)) return 'has an invalid host';
+    if (host !== host.toLowerCase()) return 'must be lowercase';
   }
-  if (port !== undefined && (!PORT.test(port) || Number(port) > 65535)) {
-    return 'has an invalid port';
+  if (port !== undefined) {
+    if (!PORT.test(port) || Number(port) > 65535) {
+      return 'has an invalid port';
+    }
+    if (port === DEFAULT_PORT[scheme]) {
+      return `must NOT give the default port ${port}`;
+    }
   }
   return null;
 };
