@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file. Dates are displayed in UTC.
 
+#### Unreleased
+
+**Changed**
+
+- v1.12.0 builder URLs must be in canonical form, `http(s)://[0x<relay BLS public key>@]<host>[:<port>]`: all
+  lowercase, no path (not even a trailing slash) and no default port (443 for https, 80 for http), besides the rc.18
+  rules (no password, query string or fragment). A token can no longer hide in a path of the public definition, and
+  one builder is one string, so duplicates are exact matches. `cluster.builderUrlProblem` / `builderUrlIssues`,
+  `prepareDefinition` and `cluster.create` apply it; verifying existing definitions and locks still checks builders by
+  hash only.
+
 #### [v3.0.0-rc.18](https://github.com/ObolNetwork/obol-sdk/compare/v3.0.0-rc.17...v3.0.0-rc.18)
 
 **Added**

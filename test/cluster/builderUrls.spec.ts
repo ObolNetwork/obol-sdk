@@ -43,12 +43,12 @@ describe('builderUrlProblem', () => {
   it.each([
     'https://relay.example',
     'http://relay.example',
-    'https://relay.example/',
     'https://relay.example:18550',
+    'http://relay.example:443',
+    'https://relay.example:80',
     `https://${PUBKEY}@relay.example`,
-    `https://${PUBKEY.toUpperCase().replace('0X', '0x')}@relay.example:443`,
-    'https://relay.example/relay/v1',
-    'https://relay.example/a%2Fb',
+    `https://${PUBKEY}@relay.example:18550`,
+    'http://[2001:db8::1]',
     'http://127.0.0.1:18550',
     'http://[::1]:18550',
     'https://boost-relay.flashbots.net',
@@ -64,7 +64,7 @@ describe('builderUrlProblem', () => {
     ['https:relay.example', 'http:// or https://'],
     ['HTTPS://relay.example', 'http:// or https://'],
     ['https://', 'must have a host'],
-    ['https:///path', 'must have a host'],
+    ['https:///path', 'must NOT have a path'],
     ['https://:443', 'must have a host'],
     ['https://user:pass@relay.example', 'password'],
     [`https://${PUBKEY}:pass@relay.example`, 'password'],
@@ -73,10 +73,22 @@ describe('builderUrlProblem', () => {
     ['https://relay.example/?api_key=secret', 'query'],
     ['https://relay.example?x', 'query'],
     ['https://relay.example#frag', 'fragment'],
-    // Go's url.Parse (charon) refuses these; found by a cross-check with rc7.
-    ['https://relay.example/%ZZ', 'percent-escape'],
-    ['https://relay.example/path%', 'percent-escape'],
-    ['https://relay.example/%4', 'percent-escape'],
+    // Canonical form: one builder, one string.
+    ['https://relay.example/', 'must NOT end with a slash'],
+    ['https://relay.example/relay/v1', 'must NOT have a path'],
+    ['https://relay.example/a%2Fb', 'must NOT have a path'],
+    ['https://relay.example/%ZZ', 'must NOT have a path'],
+    ['https://Relay.example', 'must be lowercase'],
+    [
+      `https://${PUBKEY.toUpperCase().replace('0X', '0x')}@relay.example`,
+      'must be lowercase',
+    ],
+    ['https://relay.example:443', 'default port 443'],
+    ['http://relay.example:80', 'default port 80'],
+    ['https://relay.example:0', 'port'],
+    ['https://relay.example:0443', 'port'],
+    ['http://[0:0:0:0:0:0:0:1]', 'compressed lowercase'],
+    ['http://[2001:DB8::1]', 'compressed lowercase'],
     ['https://relay .example', 'ASCII'],
     ['https://relay.example\n', 'ASCII'],
     ['https://réla.example', 'ASCII'],
@@ -112,11 +124,11 @@ describe('builderUrlIssues', () => {
     ]);
   });
 
-  it('refuses exact duplicates only', () => {
+  it('refuses duplicates, which the canonical form makes exact', () => {
     expect(
       builderUrlIssues([
         'https://relay.example',
-        'https://relay.example/',
+        'https://relay-b.example',
         'https://relay.example',
       ]),
     ).toEqual([{ index: 2, reason: 'is a duplicate' }]);
