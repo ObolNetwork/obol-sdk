@@ -21,6 +21,7 @@ describe('builderUrlProblem', () => {
     `https://${PUBKEY}@relay.example`,
     `https://${PUBKEY.toUpperCase().replace('0X', '0x')}@relay.example:443`,
     'https://relay.example/relay/v1',
+    'https://relay.example/a%2Fb',
     'http://127.0.0.1:18550',
     'http://[::1]:18550',
     'https://boost-relay.flashbots.net',
@@ -44,6 +45,10 @@ describe('builderUrlProblem', () => {
     ['https://relay.example/?api_key=secret', 'query'],
     ['https://relay.example?x', 'query'],
     ['https://relay.example#frag', 'fragment'],
+    // Go's url.Parse (charon) refuses these; found by a cross-check with rc7.
+    ['https://relay.example/%ZZ', 'percent-escape'],
+    ['https://relay.example/path%', 'percent-escape'],
+    ['https://relay.example/%4', 'percent-escape'],
     ['https://relay .example', 'ASCII'],
     ['https://relay.example\n', 'ASCII'],
     ['https://réla.example', 'ASCII'],
@@ -67,6 +72,13 @@ describe('builderUrlProblem', () => {
 describe('builderUrlIssues', () => {
   it('accepts an empty list', () => {
     expect(builderUrlIssues([])).toEqual([]);
+  });
+
+  it('reports the holes of a sparse array', () => {
+    // eslint-disable-next-line no-sparse-arrays
+    expect(builderUrlIssues([, 'https://relay.example'])).toEqual([
+      { index: 0, reason: 'must be a non-empty string' },
+    ]);
   });
 
   it('refuses exact duplicates only', () => {
