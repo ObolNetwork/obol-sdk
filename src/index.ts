@@ -18,6 +18,7 @@ import {
   OBOL_SDK_EMAIL,
   isChainSupportedForSplitters,
   SUPPORTED_DEFINITION_VERSIONS,
+  DEFAULT_TARGET_GAS_LIMIT,
 } from './constants.js';
 import {
   ConflictError,
@@ -49,6 +50,8 @@ import {
   assertConfigSszLimits,
   assertDepositAmountsTotal,
   assertOperatorEnrSszLimit,
+  checkDefinitionBuilders,
+  definitionHasBuilders,
 } from './definitionChecks.js';
 import {
   definitionSchema,
@@ -124,6 +127,13 @@ export {
   type GetDepositDataOptions,
   type LockDepositData,
 } from './deposits/lockDeposits.js';
+export {
+  builderUrlIssues,
+  builderUrlProblem,
+  type BuilderUrlIssue,
+  MAX_BUILDERS,
+  MAX_BUILDER_URL_BYTES,
+} from './builderUrls.js';
 export { ENR } from '@chainsafe/enr';
 
 /**
@@ -808,9 +818,20 @@ export class Client extends Base {
       definitionSchema,
     );
     assertDepositAmountsTotal(validatedCluster.deposit_amounts);
+    const builders = checkDefinitionBuilders(
+      validatedCluster.builders,
+      version,
+    );
+    const { builders: _builders, ...configFields } = validatedCluster;
 
     const clusterConfig: Partial<ClusterDefinition> = {
-      ...validatedCluster,
+      ...configFields,
+      target_gas_limit:
+        validatedCluster.target_gas_limit ??
+        (definitionHasBuilders(version)
+          ? DEFAULT_TARGET_GAS_LIMIT.withBuilders
+          : DEFAULT_TARGET_GAS_LIMIT.beforeBuilders),
+      ...(builders !== undefined ? { builders } : {}),
       fork_version: this.fork_version,
       dkg_algorithm: DKG_ALGORITHM,
       version,
@@ -923,7 +944,7 @@ export class Client extends Base {
 
     if (!isSupportedClusterVersion(definition.version)) {
       throw new DefinitionVerificationError(
-        `Cluster definition ${configHash} has version ${definition.version}; the minimum supported version is ${MIN_SUPPORTED_CLUSTER_VERSION}`,
+        `Cluster definition ${configHash} has version ${definition.version}; this SDK joins ${SUPPORTED_DEFINITION_VERSIONS.join(', ')} (minimum ${MIN_SUPPORTED_CLUSTER_VERSION})`,
       );
     }
 

@@ -124,6 +124,29 @@ describe('acceptClusterDefinition verification', () => {
     expect(body.fork_version).toBe('0x10000910');
   });
 
+  test('verifies the builders of a v1.12.0 definition', async () => {
+    const def: any = pendingDefinition();
+    def.version = 'v1.12.0';
+    def.builders = [{ url: 'https://relay.example' }];
+    def.config_hash = clusterConfigOrDefinitionHash(def, true);
+    mockApi(def);
+    const signer = mockSigner(SIGNER_ADDRESS, 560048);
+    const client = new Client({ baseUrl, chainId: 560048 }, signer);
+    await expect(
+      client.acceptClusterDefinition({ enr: SIGNER_ENR }, def.config_hash),
+    ).resolves.toEqual(def);
+
+    // The API returning other builders than were hashed is refused.
+    jest.restoreAllMocks();
+    mockApi({ ...def, builders: [{ url: 'https://evil.example' }] });
+    const signer2 = mockSigner(SIGNER_ADDRESS, 560048);
+    const client2 = new Client({ baseUrl, chainId: 560048 }, signer2);
+    await expect(
+      client2.acceptClusterDefinition({ enr: SIGNER_ENR }, def.config_hash),
+    ).rejects.toThrow(DefinitionVerificationError);
+    expect(signer2.signTypedData).not.toHaveBeenCalled();
+  });
+
   test('accepts an explicit version equal to the definition version', async () => {
     const def = pendingDefinition();
     mockApi(def);
@@ -166,7 +189,7 @@ describe('acceptClusterDefinition verification', () => {
       client.acceptClusterDefinition({ enr: SIGNER_ENR }, def.config_hash),
     ).rejects.toThrow(
       new DefinitionVerificationError(
-        `Cluster definition ${def.config_hash} has version v1.8.0; the minimum supported version is v1.10.0`,
+        `Cluster definition ${def.config_hash} has version v1.8.0; this SDK joins v1.10.0, v1.11.0, v1.12.0 (minimum v1.10.0)`,
       ),
     );
     expect(signer.signTypedData).not.toHaveBeenCalled();

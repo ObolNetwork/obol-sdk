@@ -4,8 +4,11 @@
  * before anything is signed, so a caller does not sign a definition that
  * will be refused.
  */
+import * as semver from 'semver';
+import { builderUrlIssues } from './builderUrls.js';
+import { BUILDERS_MIN_VERSION } from './constants.js';
 import { PayloadValidationError } from './errors.js';
-import type { ClusterDefinition } from './types.js';
+import type { ClusterBuilder, ClusterDefinition } from './types.js';
 import {
   SszLimitError,
   assertDefinitionSszLimits,
@@ -103,4 +106,48 @@ export const assertOperatorEnrSszLimit = (enr: unknown): void => {
   rethrowSszLimit(() => {
     assertEnrSszLimit(enr);
   });
+};
+
+/** Whether a definition of `version` has a `builders` field (v1.12.0+). */
+export const definitionHasBuilders = (version: string): boolean =>
+  semver.valid(version) !== null && semver.gte(version, BUILDERS_MIN_VERSION);
+
+/**
+ * A new definition's builders: only v1.12.0 and later have them, and each URL
+ * must pass {@link builderUrlIssues}. Returns the list to put in the
+ * definition: `[]` when omitted on v1.12.0+ (charon writes `[]`), and
+ * `undefined` before v1.12.0, which has no such field.
+ * @throws {PayloadValidationError}
+ */
+export const checkDefinitionBuilders = (
+  builders: ClusterBuilder[] | undefined,
+  version: string,
+): ClusterBuilder[] | undefined => {
+  if (!definitionHasBuilders(version)) {
+    if (builders !== undefined && builders.length > 0) {
+      throw payloadError(
+        '/builders',
+        'buildersVersion',
+        `must be empty: definition version ${version} has no builders (${BUILDERS_MIN_VERSION} and later do)`,
+        { version, minVersion: BUILDERS_MIN_VERSION },
+      );
+    }
+    return undefined;
+  }
+  const list = builders ?? [];
+  const issues = builderUrlIssues(list.map(b => b.url));
+  if (issues.length > 0) {
+    throw new PayloadValidationError(
+      `Validation failed: ${issues
+        .map(i => `/builders/${i.index}/url ${i.reason}`)
+        .join(', ')}`,
+      issues.map(i => ({
+        instancePath: `/builders/${i.index}/url`,
+        keyword: 'builderUrl',
+        message: i.reason,
+        params: { index: i.index },
+      })),
+    );
+  }
+  return list.map(b => ({ url: b.url }));
 };

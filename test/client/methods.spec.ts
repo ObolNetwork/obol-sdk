@@ -90,6 +90,97 @@ describe('Cluster Client', () => {
     expect(postBodies()[1].version).toEqual(CONFIG_VERSION);
   });
 
+  describe('createClusterDefinition builders and gas limit by version', () => {
+    const postBody = async (
+      payload: typeof clusterConfigV1X10,
+      version: string,
+    ): Promise<Record<string, any>> => {
+      const requestMock = jest
+        .fn()
+        .mockReturnValue(Promise.resolve({ config_hash: mockConfigHash }));
+      clientInstance['request'] = requestMock as never;
+      await clientInstance.createClusterDefinition(payload, version);
+      const [, init] = requestMock.mock.calls[0] as [string, { body: string }];
+      return JSON.parse(init.body);
+    };
+
+    test('v1.12.0 sends builders [] and a 200M gas limit by default', async () => {
+      const { target_gas_limit: _gas, ...payload } = clusterConfigV1X10 as any;
+      const body = await postBody(payload, 'v1.12.0');
+      expect(body.builders).toEqual([]);
+      expect(body.target_gas_limit).toEqual(200_000_000);
+      expect(body.config_hash).toEqual(
+        clusterConfigOrDefinitionHash(body as any, true),
+      );
+    });
+
+    test('v1.12.0 hashes the given builders and keeps an explicit gas limit', async () => {
+      const builders = [
+        { url: 'https://relay-b.example' },
+        { url: 'https://relay-a.example' },
+      ];
+      const body = await postBody(
+        { ...clusterConfigV1X10, builders, target_gas_limit: 60_000_000 },
+        'v1.12.0',
+      );
+      expect(body.builders).toEqual(builders);
+      expect(body.target_gas_limit).toEqual(60_000_000);
+      const withoutBuilders = { ...body, builders: [] };
+      expect(body.config_hash).toEqual(
+        clusterConfigOrDefinitionHash(body as any, true),
+      );
+      expect(body.config_hash).not.toEqual(
+        clusterConfigOrDefinitionHash(withoutBuilders as any, true),
+      );
+    });
+
+    test('v1.11.0 has no builders field and a 36M gas limit by default', async () => {
+      const { target_gas_limit: _gas, ...payload } = clusterConfigV1X10 as any;
+      const body = await postBody(payload, 'v1.11.0');
+      expect('builders' in body).toBe(false);
+      expect(body.target_gas_limit).toEqual(36_000_000);
+    });
+
+    test('v1.11.0 refuses builders before signing', async () => {
+      const requestMock = jest.fn();
+      clientInstance['request'] = requestMock as never;
+      await expect(
+        clientInstance.createClusterDefinition(
+          { ...clusterConfigV1X10, builders: [{ url: 'https://r.example' }] },
+          'v1.11.0',
+        ),
+      ).rejects.toThrow('has no builders');
+      expect(requestMock).not.toHaveBeenCalled();
+    });
+
+    test('v1.12.0 refuses a builder URL with a credential before signing', async () => {
+      const requestMock = jest.fn();
+      clientInstance['request'] = requestMock as never;
+      await expect(
+        clientInstance.createClusterDefinition(
+          {
+            ...clusterConfigV1X10,
+            builders: [{ url: 'https://relay.example/?api_key=1' }],
+          },
+          'v1.12.0',
+        ),
+      ).rejects.toThrow('/builders/0/url must NOT have a query string');
+      expect(requestMock).not.toHaveBeenCalled();
+    });
+
+    test('refuses an unknown builder field', async () => {
+      await expect(
+        clientInstance.createClusterDefinition(
+          {
+            ...clusterConfigV1X10,
+            builders: [{ url: 'https://r.example', boost: 1 } as any],
+          },
+          'v1.12.0',
+        ),
+      ).rejects.toThrow('must NOT have additional properties');
+    });
+  });
+
   test('createClusterDefinition gives each definition a fresh v4 uuid', async () => {
     const requestMock = jest
       .fn()
@@ -160,6 +251,7 @@ describe('Cluster Client', () => {
       'v1.8.0',
       'v1.9.0',
       '1.10.0',
+      'v1.13.0',
       'v2.0.0',
       '',
     ]) {

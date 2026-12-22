@@ -5,7 +5,7 @@
 import * as customKeywords from '../customKeywords.js';
 "use strict";
 export const definitionSchema = validate10;
-const schema27 = {"type":"object","properties":{"name":{"type":"string"},"operators":{"type":"array","minItems":4,"items":{"type":"object","properties":{"address":{"type":"string","pattern":"^(0x[a-fA-F0-9]{40})?$"}},"required":["address"]},"validateUniqueAddresses":true},"validators":{"type":"array","minItems":1,"items":{"type":"object","properties":{"fee_recipient_address":{"type":"string","pattern":"^0x[a-fA-F0-9]{40}$","not":{"pattern":"^0x0{40}$"}},"withdrawal_address":{"type":"string","pattern":"^0x[a-fA-F0-9]{40}$","not":{"pattern":"^0x0{40}$"}}},"required":["fee_recipient_address","withdrawal_address"]}},"deposit_amounts":{"type":["array","null"],"items":{"type":"string","pattern":"^[0-9]+$"},"if":{"$data":"1/compounding"},"then":{"items":{"enum":["1000000000","32000000000","8000000000","256000000000"]}},"else":{"items":{"enum":["1000000000","32000000000"]}},"default":null},"compounding":{"type":"boolean","default":false},"target_gas_limit":{"type":"number","minimum":1,"default":36000000},"consensus_protocol":{"type":"string","enum":["qbft",""],"default":""}},"required":["name","operators","validators"],"additionalProperties":false};
+const schema27 = {"type":"object","properties":{"name":{"type":"string"},"operators":{"type":"array","minItems":4,"items":{"type":"object","properties":{"address":{"type":"string","pattern":"^(0x[a-fA-F0-9]{40})?$"}},"required":["address"]},"validateUniqueAddresses":true},"validators":{"type":"array","minItems":1,"items":{"type":"object","properties":{"fee_recipient_address":{"type":"string","pattern":"^0x[a-fA-F0-9]{40}$","not":{"pattern":"^0x0{40}$"}},"withdrawal_address":{"type":"string","pattern":"^0x[a-fA-F0-9]{40}$","not":{"pattern":"^0x0{40}$"}}},"required":["fee_recipient_address","withdrawal_address"]}},"deposit_amounts":{"type":["array","null"],"items":{"type":"string","pattern":"^[0-9]+$"},"if":{"$data":"1/compounding"},"then":{"items":{"enum":["1000000000","32000000000","8000000000","256000000000"]}},"else":{"items":{"enum":["1000000000","32000000000"]}},"default":null},"compounding":{"type":"boolean","default":false},"target_gas_limit":{"type":"number","minimum":1},"builders":{"type":"array","maxItems":32,"items":{"type":"object","properties":{"url":{"type":"string"}},"required":["url"],"additionalProperties":false}},"consensus_protocol":{"type":"string","enum":["qbft",""],"default":""}},"required":["name","operators","validators"],"additionalProperties":false};
 const keyword2 = customKeywords.validateUniqueAddresses;
 const pattern0 = new RegExp("^(0x[a-fA-F0-9]{40})?$", "u");
 const pattern1 = new RegExp("^0x0{40}$", "u");
@@ -21,9 +21,6 @@ data.deposit_amounts = null;
 }
 if(data.compounding === undefined){
 data.compounding = false;
-}
-if(data.target_gas_limit === undefined){
-data.target_gas_limit = 36000000;
 }
 if(data.consensus_protocol === undefined){
 data.consensus_protocol = "";
@@ -59,7 +56,7 @@ vErrors.push(err2);
 errors++;
 }
 for(const key0 in data){
-if(!(((((((key0 === "name") || (key0 === "operators")) || (key0 === "validators")) || (key0 === "deposit_amounts")) || (key0 === "compounding")) || (key0 === "target_gas_limit")) || (key0 === "consensus_protocol"))){
+if(!((((((((key0 === "name") || (key0 === "operators")) || (key0 === "validators")) || (key0 === "deposit_amounts")) || (key0 === "compounding")) || (key0 === "target_gas_limit")) || (key0 === "builders")) || (key0 === "consensus_protocol"))){
 const err3 = {instancePath,schemaPath:"#/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key0},message:"must NOT have additional properties"};
 if(vErrors === null){
 vErrors = [err3];
@@ -484,6 +481,7 @@ vErrors.push(err32);
 }
 errors++;
 }
+if(data.target_gas_limit !== undefined){
 let data13 = data.target_gas_limit;
 if(typeof data13 == "number"){
 if(data13 < 1 || isNaN(data13)){
@@ -507,9 +505,12 @@ vErrors.push(err34);
 }
 errors++;
 }
-let data14 = data.consensus_protocol;
-if(typeof data14 !== "string"){
-const err35 = {instancePath:instancePath+"/consensus_protocol",schemaPath:"#/properties/consensus_protocol/type",keyword:"type",params:{type: "string"},message:"must be string"};
+}
+if(data.builders !== undefined){
+let data14 = data.builders;
+if(Array.isArray(data14)){
+if(data14.length > 32){
+const err35 = {instancePath:instancePath+"/builders",schemaPath:"#/properties/builders/maxItems",keyword:"maxItems",params:{limit: 32},message:"must NOT have more than 32 items"};
 if(vErrors === null){
 vErrors = [err35];
 }
@@ -518,8 +519,12 @@ vErrors.push(err35);
 }
 errors++;
 }
-if(!((data14 === "qbft") || (data14 === ""))){
-const err36 = {instancePath:instancePath+"/consensus_protocol",schemaPath:"#/properties/consensus_protocol/enum",keyword:"enum",params:{allowedValues: schema27.properties.consensus_protocol.enum},message:"must be equal to one of the allowed values"};
+const len5 = data14.length;
+for(let i6=0; i6<len5; i6++){
+let data15 = data14[i6];
+if(data15 && typeof data15 == "object" && !Array.isArray(data15)){
+if(data15.url === undefined){
+const err36 = {instancePath:instancePath+"/builders/" + i6,schemaPath:"#/properties/builders/items/required",keyword:"required",params:{missingProperty: "url"},message:"must have required property '"+"url"+"'"};
 if(vErrors === null){
 vErrors = [err36];
 }
@@ -528,14 +533,83 @@ vErrors.push(err36);
 }
 errors++;
 }
-}
-else {
-const err37 = {instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"};
+for(const key1 in data15){
+if(!(key1 === "url")){
+const err37 = {instancePath:instancePath+"/builders/" + i6,schemaPath:"#/properties/builders/items/additionalProperties",keyword:"additionalProperties",params:{additionalProperty: key1},message:"must NOT have additional properties"};
 if(vErrors === null){
 vErrors = [err37];
 }
 else {
 vErrors.push(err37);
+}
+errors++;
+}
+}
+if(data15.url !== undefined){
+if(typeof data15.url !== "string"){
+const err38 = {instancePath:instancePath+"/builders/" + i6+"/url",schemaPath:"#/properties/builders/items/properties/url/type",keyword:"type",params:{type: "string"},message:"must be string"};
+if(vErrors === null){
+vErrors = [err38];
+}
+else {
+vErrors.push(err38);
+}
+errors++;
+}
+}
+}
+else {
+const err39 = {instancePath:instancePath+"/builders/" + i6,schemaPath:"#/properties/builders/items/type",keyword:"type",params:{type: "object"},message:"must be object"};
+if(vErrors === null){
+vErrors = [err39];
+}
+else {
+vErrors.push(err39);
+}
+errors++;
+}
+}
+}
+else {
+const err40 = {instancePath:instancePath+"/builders",schemaPath:"#/properties/builders/type",keyword:"type",params:{type: "array"},message:"must be array"};
+if(vErrors === null){
+vErrors = [err40];
+}
+else {
+vErrors.push(err40);
+}
+errors++;
+}
+}
+let data17 = data.consensus_protocol;
+if(typeof data17 !== "string"){
+const err41 = {instancePath:instancePath+"/consensus_protocol",schemaPath:"#/properties/consensus_protocol/type",keyword:"type",params:{type: "string"},message:"must be string"};
+if(vErrors === null){
+vErrors = [err41];
+}
+else {
+vErrors.push(err41);
+}
+errors++;
+}
+if(!((data17 === "qbft") || (data17 === ""))){
+const err42 = {instancePath:instancePath+"/consensus_protocol",schemaPath:"#/properties/consensus_protocol/enum",keyword:"enum",params:{allowedValues: schema27.properties.consensus_protocol.enum},message:"must be equal to one of the allowed values"};
+if(vErrors === null){
+vErrors = [err42];
+}
+else {
+vErrors.push(err42);
+}
+errors++;
+}
+}
+else {
+const err43 = {instancePath,schemaPath:"#/type",keyword:"type",params:{type: "object"},message:"must be object"};
+if(vErrors === null){
+vErrors = [err43];
+}
+else {
+vErrors.push(err43);
 }
 errors++;
 }
