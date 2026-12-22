@@ -112,6 +112,7 @@ describe('cluster.prepareDefinition', () => {
 
   it.each<[string, Record<string, unknown>, string]>([
     ['unsupported version', { version: 'v1.9.0' }, 'version'],
+    ['a version newer than the SDK knows', { version: 'v1.13.0' }, 'version'],
     ['legacy version v1.8.0', { version: 'v1.8.0' }, 'version'],
     ['legacy version v1.6.0', { version: 'v1.6.0' }, 'version'],
     [

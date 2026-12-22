@@ -244,6 +244,7 @@ describe('cluster.accept', () => {
     options: {
       operatorSigned?: boolean;
       version?: string;
+      prepare?: Record<string, unknown>;
       walletKey?: Hex;
       edit?: (d: any) => void;
     } = {},
@@ -379,6 +380,34 @@ describe('cluster.accept', () => {
     expect(error.code).toBe('DEFINITION_INVALID');
     expect((error.details.issues as any[]).map(i => i.code)).toContain(
       'version_unsupported',
+    );
+    expect(api.calls.map(c => c.method)).toEqual(['GET']);
+  });
+
+  it('joins a v1.12.0 definition with builders', async () => {
+    const builders = [{ url: 'https://relay.example' }];
+    const { hash, cluster } = await setup({
+      prepare: { version: 'v1.12.0', builders },
+    });
+    const result: any = await cluster.accept({ configHash: hash, enr });
+    expect(result.builders).toEqual(builders);
+    expect(result.put.version).toBe('v1.12.0');
+  });
+
+  it('refuses a v1.12.0 definition whose builders differ from the hashed ones', async () => {
+    const { api, hash, cluster } = await setup({
+      prepare: {
+        version: 'v1.12.0',
+        builders: [{ url: 'https://relay.example' }],
+      },
+      edit: d => {
+        d.builders = [{ url: 'https://evil.example' }];
+      },
+    });
+    const error = await rejection(cluster.accept({ configHash: hash, enr }));
+    expect(error.code).toBe('DEFINITION_INVALID');
+    expect((error.details.issues as any[]).map(i => i.code)).toContain(
+      'config_hash_mismatch',
     );
     expect(api.calls.map(c => c.method)).toEqual(['GET']);
   });

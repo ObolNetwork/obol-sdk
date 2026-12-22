@@ -42,6 +42,13 @@ export {
   definitionFlow,
 };
 export { isValidEnr, parseEnr, type ParsedEnr } from './enr.js';
+export {
+  builderUrlIssues,
+  builderUrlProblem,
+  MAX_BUILDERS,
+  MAX_BUILDER_URL_BYTES,
+  type BuilderUrlIssue,
+} from './builderUrls.js';
 export { nobleBls, type BlsBackend, type BlsBatch } from './blsBackend.js';
 export {
   creatorConfigHashTypedData,
@@ -55,6 +62,7 @@ export {
 export {
   DEFAULT_DEFINITION_VERSION,
   SUPPORTED_DEFINITION_VERSIONS,
+  type ClusterBuilder,
   type ClusterDefinition,
   type ClusterLock,
   type ClusterOperator,

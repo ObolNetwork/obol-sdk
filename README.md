@@ -295,8 +295,10 @@ const result = await obol.cluster.verifyLock(lock, { level: 'attested', signatur
 // { ok: false, level: 'attested', step: 'deposit_data_invalid', issue: 'signature_invalid', validator: 1 }
 ```
 
-Cluster definition and lock versions v1.6.0, v1.7.0, v1.8.0, v1.10.0 and v1.11.0 are supported (new ones are created
-at v1.10.0 or later). v1.9.0 is not, as in the Obol API: `verifyLock` reports `{ step: 'hash_mismatch', issue:
+Cluster definition and lock versions v1.6.0, v1.7.0, v1.8.0, v1.10.0, v1.11.0 and v1.12.0 are supported (new ones
+are created at v1.10.0 or later, v1.11.0 by default). v1.12.0 adds `builders`, the cluster's initial builder URLs:
+`prepareDefinition({ ..., version: 'v1.12.0', builders: [{ url }] })`; `cluster.builderUrlProblem(url)` and
+`cluster.builderUrlIssues(urls)` give a form the same URL checks. v1.9.0 is not, as in the Obol API: `verifyLock` reports `{ step: 'hash_mismatch', issue:
 'version_unsupported' }` and the hash functions throw `DEFINITION_INVALID`.
 
 BLS is pure JavaScript by default (about 25 ms per signature), which suits pages and scripts. Contract-wallet

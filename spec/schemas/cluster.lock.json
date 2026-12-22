@@ -5,6 +5,27 @@
   "properties": {
     "cluster_definition": {
       "properties": {
+        "builders": {
+          "anyOf": [
+            {
+              "items": {
+                "properties": {
+                  "url": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "url"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "compounding": {
           "type": "boolean"
         },

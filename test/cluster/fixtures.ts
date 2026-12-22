@@ -37,10 +37,16 @@ export const prepareInput = (extra: Record<string, unknown> = {}) => ({
 
 /** A prepared definition signed by the creator and, optionally, the operator. */
 export const signedDefinition = async (
-  options: { operatorSigned?: boolean; version?: string } = {},
+  options: {
+    operatorSigned?: boolean;
+    version?: string;
+    /** Extra `prepareDefinition` input (e.g. a creatable `version`, `builders`). */
+    prepare?: Record<string, unknown>;
+  } = {},
 ): Promise<{ definition: any; configHash: Hex }> => {
-  const prepared: { definition: any; configHash: Hex } =
-    prepareDefinition(prepareInput());
+  const prepared: { definition: any; configHash: Hex } = prepareDefinition(
+    prepareInput(options.prepare),
+  );
   const { definition } = prepared;
   let { configHash } = prepared;
   // An older (not creatable) version, hashed and signed as such.

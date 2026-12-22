@@ -136,7 +136,7 @@ src/
         ├── shareBinding.ts       # Step 5 for one validator (decode with the subgroup shortcut, finite differences)
         ├── signatureBatch.ts     # firstInvalidSignature: batches of 32, one-by-one fallback
         ├── sszTypes.ts           # Shared SSZ containers
-        └── v1.6.0.ts … v1.11.0.ts  # Per-version SSZ hashing
+        └── v1.6.0.ts … v1.12.0.ts  # Per-version SSZ hashing (v1.12.0 = v1.11.0 + builders)
 
 test/
 ├── fixtures.ts       # Shared cluster locks, ENRs, deposit payloads
@@ -233,7 +233,7 @@ type Finding = { code: FindingCode; severity: 'warning' | 'info'; message: strin
 
 | Module | Main operations |
 |--------|-----------------|
-| `cluster` | `computeConfigHash` / `computeDefinitionHash` / `computeLockHash`, `prepareDefinition`, `create`, `accept`, `get`, `getLock`, `watch`, `verifyDefinition`, `verifyLock`, `isValidLock`, `parseEnr` / `isValidEnr`, `isValidTypedDataSignature` (also root) |
+| `cluster` | `computeConfigHash` / `computeDefinitionHash` / `computeLockHash`, `prepareDefinition`, `create`, `accept`, `get`, `getLock`, `watch`, `verifyDefinition`, `verifyLock`, `isValidLock`, `parseEnr` / `isValidEnr`, `builderUrlProblem` / `builderUrlIssues` (v1.12.0 builders), `isValidTypedDataSignature` (also root) |
 | `deposits` | `fromLock`, `assertDepositData`, `status`, `prepareDeposit` (via `{ ovm }` or `{ batch: true }`, `kind: 'deposit' \| 'topUp'`) |
 | `ovm` | `getProvenance`, `getState`, `getRoleHolders`, `getValidators`, `prepareWithdraw`, `prepareConsolidate`, `prepareDistribute` / `previewDistribute`, role and ownership writes (`prepareGrantRoles`, `prepareTransfer`, `prepareSetPrincipalRecipient`, ...) |
 | `splits` | `percent` / `formatPercent` / `splitParams`, `predictSplit`, `prepareCreateSplit`, `getSplit`, `prepareDistributeAll` / `previewDistributeAll` |

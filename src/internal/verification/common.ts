@@ -59,6 +59,13 @@ import {
   hashClusterLockV1X11,
 } from './v1.11.0.js';
 import {
+  clusterDefinitionContainerTypeV1X12,
+  dvContainerTypeV1X12,
+  dvValueV1X12,
+  hashClusterDefinitionV1X12,
+  hashClusterLockV1X12,
+} from './v1.12.0.js';
+import {
   SSZ_LIMITS,
   SszLimitError,
   assertDefinitionSszLimits,
@@ -117,6 +124,12 @@ export const clusterConfigOrDefinitionHash = (
     return bytesTo0xHex(definitionType.hashTreeRoot(val));
   }
 
+  if (cluster.version === 'v1.12.0') {
+    definitionType = clusterDefinitionContainerTypeV1X12(configOnly);
+    val = hashClusterDefinitionV1X12(cluster, configOnly);
+    return bytesTo0xHex(definitionType.hashTreeRoot(val));
+  }
+
   throw new Error('unsupported version');
 };
 
@@ -172,6 +185,10 @@ export const clusterLockHash = (clusterLock: ClusterLock): string => {
     return hashClusterLockV1X11(clusterLock);
   }
 
+  if (clusterLock.cluster_definition.version === 'v1.12.0') {
+    return hashClusterLockV1X12(clusterLock);
+  }
+
   // other versions
   throw new Error('unsupported version');
 };
@@ -201,6 +218,10 @@ const DEFINITION_HASHING: Record<string, DefinitionHashing> = {
   'v1.11.0': {
     type: clusterDefinitionContainerTypeV1X11,
     value: hashClusterDefinitionV1X11,
+  },
+  'v1.12.0': {
+    type: clusterDefinitionContainerTypeV1X12,
+    value: hashClusterDefinitionV1X12,
   },
 };
 
@@ -276,6 +297,7 @@ const DV_HASHING: Record<string, DvHashing> = {
   'v1.8.0': { type: dvContainerTypeV1X8, value: dvValueV1X8 },
   'v1.10.0': { type: dvContainerTypeV1X10, value: dvValueV1X10 },
   'v1.11.0': { type: dvContainerTypeV1X11, value: dvValueV1X11 },
+  'v1.12.0': { type: dvContainerTypeV1X12, value: dvValueV1X12 },
 };
 
 // A list of composite elements merkleizes their roots, and a container its

@@ -4,6 +4,22 @@
   "title": "cluster.prepareDefinition",
   "additionalProperties": false,
   "properties": {
+    "builders": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
+      },
+      "maxItems": 32,
+      "type": "array"
+    },
     "chainId": {
       "minimum": 0,
       "type": "integer"

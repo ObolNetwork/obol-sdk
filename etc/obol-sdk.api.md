@@ -147,6 +147,18 @@ type BoundDefinitionInput = Omit<PrepareDefinitionInput, 'chainId'> & {
 };
 
 // @public
+interface BuilderUrlIssue {
+    index: number;
+    reason: string;
+}
+
+// @public
+const builderUrlIssues: (urls: readonly unknown[]) => BuilderUrlIssue[];
+
+// @public
+const builderUrlProblem: (url: unknown) => string | null;
+
+// @public
 export interface ChainContracts {
     // (undocumented)
     batchDeposit: Address;
@@ -199,6 +211,11 @@ declare namespace cluster {
         isValidEnr,
         parseEnr,
         ParsedEnr,
+        builderUrlIssues,
+        builderUrlProblem,
+        MAX_BUILDERS,
+        MAX_BUILDER_URL_BYTES,
+        BuilderUrlIssue,
         nobleBls,
         BlsBackend,
         BlsBatch,
@@ -211,6 +228,7 @@ declare namespace cluster {
         SignatureClients,
         DEFAULT_DEFINITION_VERSION,
         SUPPORTED_DEFINITION_VERSIONS,
+        ClusterBuilder,
         ClusterDefinition,
         ClusterLock,
         ClusterOperator,
@@ -234,6 +252,9 @@ declare namespace cluster {
         ObolClientConfig
     }
 }
+
+// @public
+type ClusterBuilder = NonNullable<ClusterDefinition['builders']>[number];
 
 // Warning: (ae-forgotten-export) The symbol "DefinitionSchema" needs to be exported by the entry point index.d.ts
 //
@@ -1339,6 +1360,12 @@ interface LockVerification {
 
 // @public
 type LockVerificationLevel = 'attested' | 'full';
+
+// @public
+const MAX_BUILDER_URL_BYTES: 2048;
+
+// @public
+const MAX_BUILDERS: 32;
 
 // @public
 const MAX_COMPOUNDING_DEPOSIT: bigint;
@@ -2813,7 +2840,7 @@ export interface StatusSource {
 type StoredExitBlob = Static<typeof StoredExitBlobSchema>;
 
 // @public
-const SUPPORTED_DEFINITION_VERSIONS: readonly ["v1.6.0", "v1.7.0", "v1.8.0", "v1.10.0", "v1.11.0"];
+const SUPPORTED_DEFINITION_VERSIONS: readonly ["v1.6.0", "v1.7.0", "v1.8.0", "v1.10.0", "v1.11.0", "v1.12.0"];
 
 // @public (undocumented)
 interface SweepInput {

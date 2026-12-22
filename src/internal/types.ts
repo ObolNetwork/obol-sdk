@@ -26,6 +26,11 @@ export type ClusterValidator = {
   withdrawal_address: string;
 };
 
+/** A v1.12.0 definition builder: its URL, hashed as written. */
+export type ClusterBuilder = {
+  url: string;
+};
+
 /** A cluster definition as hashed by the SSZ helpers. */
 export interface ClusterDefinition {
   name: string;
@@ -36,6 +41,8 @@ export interface ClusterDefinition {
   compounding?: boolean;
   target_gas_limit?: number;
   consensus_protocol?: string;
+  /** v1.12.0 initial builders; absent or null hashes as none. */
+  builders?: ClusterBuilder[] | null;
   creator: ClusterCreator;
   version: string;
   dkg_algorithm: string;

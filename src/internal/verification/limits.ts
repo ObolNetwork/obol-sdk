@@ -28,13 +28,17 @@ export const SSZ_LIMITS = {
   operators: 256,
   validators: 65536,
   deposit_amounts: 256,
-  /** v1.11.0 signature lists (65-byte signatures). */
+  /** v1.11.0+ signature lists (65-byte signatures). */
   k1_signatures: 32,
   distributed_validators: 65536,
   /** `sszMaxOperators` in Charon. */
   public_shares: 256,
   /** `sszMaxDepositAmounts` in Charon. */
   partial_deposit_data: 256,
+  /** v1.12.0 `builders` (`sszMaxBuilders` in Charon). */
+  builders: 32,
+  /** Bytes of one v1.12.0 builder URL (`core.MaxBuilderURLSize` in Charon). */
+  builder_url: 2048,
 } as const;
 
 /** A cluster file field that exceeds its SSZ limit, so it has no hash. */
@@ -81,7 +85,7 @@ const checkItems = (
   }
 };
 
-/** Number of 65-byte signatures in a v1.11.0 concatenated signature hex. */
+/** Number of 65-byte signatures in a v1.11.0+ concatenated signature hex. */
 const checkK1Signatures = (path: string, hex: string | undefined): void => {
   if (typeof hex !== 'string') return;
   const bytes = (hex.length - (hex.startsWith('0x') ? 2 : 0)) / 2;
@@ -91,8 +95,16 @@ const checkK1Signatures = (path: string, hex: string | undefined): void => {
   }
 };
 
-const HAS_DEPOSIT_AMOUNTS = new Set(['v1.8.0', 'v1.10.0', 'v1.11.0']);
-const HAS_CONSENSUS_PROTOCOL = new Set(['v1.10.0', 'v1.11.0']);
+const HAS_DEPOSIT_AMOUNTS = new Set([
+  'v1.8.0',
+  'v1.10.0',
+  'v1.11.0',
+  'v1.12.0',
+]);
+const HAS_CONSENSUS_PROTOCOL = new Set(['v1.10.0', 'v1.11.0', 'v1.12.0']);
+/** Versions whose operator and creator signatures are 65-byte lists. */
+const HAS_SIGNATURE_LISTS = new Set(['v1.11.0', 'v1.12.0']);
+const HAS_BUILDERS = new Set(['v1.12.0']);
 
 /**
  * Throws {@link SszLimitError} for a definition field that the hash for
@@ -129,8 +141,18 @@ export const assertDefinitionSszLimits = (
       SSZ_LIMITS.consensus_protocol,
     );
   }
+  if (HAS_BUILDERS.has(cluster.version)) {
+    checkItems(at('builders'), cluster.builders, SSZ_LIMITS.builders);
+    (cluster.builders ?? []).forEach((builder, i) => {
+      checkBytes(
+        at(`builders[${i}].url`),
+        builder?.url,
+        SSZ_LIMITS.builder_url,
+      );
+    });
+  }
   if (configOnly) return;
-  const signatureLists = cluster.version === 'v1.11.0';
+  const signatureLists = HAS_SIGNATURE_LISTS.has(cluster.version);
   (cluster.operators ?? []).forEach((operator, i) => {
     checkBytes(at(`operators[${i}].enr`), operator.enr, SSZ_LIMITS.enr);
     if (signatureLists) {
