@@ -181,8 +181,9 @@ Checks:
 6. `builders` (3.0.0-rc.18): only for v1.12.0; on an earlier version a non-empty list is `PAYLOAD_INVALID` (path
    `builders`, issue `builders_unsupported`) and the definition has no `builders` field. On v1.12.0 at most 32, and
    each URL passes `cluster.builderUrlProblem`: `http://` or `https://`, printable ASCII, a host and an optional port,
-   at most 2048 bytes, not an exact duplicate (Charon `ValidateBuilderURLs`); and, since the definition is public, no
-   password, no username other than the relay's 0x BLS public key, no query string and no fragment. Else
+   at most 2048 bytes, not an exact duplicate (Charon `ValidateBuilderURLs`); and, since the definition is public, in
+   canonical form (3.0.0-rc.19): `http(s)://[0x<relay BLS public key>@]<host>[:<port>]`, all lowercase, with no path
+   (not even a trailing slash), query string, fragment, password or default port (443 for https, 80 for http). Else
    `PAYLOAD_INVALID` (path `builders[i].url`, issue `builder_url_invalid`; the message does not repeat the URL).
    v1.12.0 without `builders` writes `builders: []`. `cluster.create` with an already prepared `{ definition,
    configHash }` applies the same rule (path `definition.builders…`) before signing.
