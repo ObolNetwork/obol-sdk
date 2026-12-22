@@ -114,11 +114,31 @@ export type ClusterPayload = {
   /** A withdrawal mechanism with 0x02 withdrawal credentials. */
   compounding?: boolean;
 
-  /** The target gas limit where default is 36M. */
+  /**
+   * The validators' target gas limit. Defaults to 200M for v1.12.0, which
+   * signs it into the cluster's first proposer config, and 36M before.
+   */
   target_gas_limit?: number;
 
   /** The consensus protocol e.g qbft. */
   consensus_protocol?: string;
+
+  /**
+   * The cluster's initial builders (v1.12.0 and later). Charon signs them
+   * into the cluster's first proposer config, with the default builder
+   * settings. Omit or leave empty for none; change them later with
+   * `charon alpha proposer edit`.
+   */
+  builders?: ClusterBuilder[];
+};
+
+/**
+ * A builder (MEV relay) of a v1.12.0+ cluster definition. The config hash
+ * covers the URL as written.
+ */
+export type ClusterBuilder = {
+  /** The builder URL, `http` or `https`, e.g. `https://0xabc…@relay.example`. */
+  url: string;
 };
 
 /**

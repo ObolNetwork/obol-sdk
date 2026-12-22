@@ -149,7 +149,22 @@ export const MIN_SUPPORTED_CLUSTER_VERSION = 'v1.10.0';
 export const SUPPORTED_DEFINITION_VERSIONS: readonly string[] = [
   'v1.10.0',
   'v1.11.0',
+  'v1.12.0',
 ];
+
+/** First definition version with `builders` (charon `SupportBuilders`). */
+export const BUILDERS_MIN_VERSION = 'v1.12.0';
+
+/**
+ * Default `target_gas_limit` of a new definition. From v1.12.0 charon signs
+ * it into the cluster's first proposer config, so it is the validators'
+ * gas target: 200M, charon's default. Earlier versions only use it in the
+ * pre-Gloas builder registration.
+ */
+export const DEFAULT_TARGET_GAS_LIMIT = {
+  beforeBuilders: 36_000_000,
+  withBuilders: 200_000_000,
+} as const;
 
 export const SDK_VERSION = pjson.version;
 

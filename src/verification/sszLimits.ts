@@ -35,6 +35,10 @@ export const SSZ_LIMITS = {
   public_shares: 256,
   /** `sszMaxDepositAmounts` in Charon. */
   partial_deposit_data: 256,
+  /** v1.12.0 `builders` (`sszMaxBuilders`). */
+  builders: 32,
+  /** Bytes of one v1.12.0 builder URL (`core.MaxBuilderURLSize`). */
+  builder_url: 2048,
 } as const;
 
 /** A cluster file field that exceeds its SSZ limit, so it has no hash. */
@@ -119,6 +123,18 @@ export const assertDefinitionSszLimits = (
       at('consensus_protocol'),
       cluster.consensus_protocol,
       SSZ_LIMITS.consensus_protocol,
+    );
+  }
+  if (versionAtLeast(cluster.version, '1.12.0')) {
+    checkItems(at('builders'), cluster.builders, SSZ_LIMITS.builders);
+    (Array.isArray(cluster.builders) ? cluster.builders : []).forEach(
+      (builder, i) => {
+        checkBytes(
+          at(`builders[${i}].url`),
+          builder?.url,
+          SSZ_LIMITS.builder_url,
+        );
+      },
     );
   }
   if (configOnly) return;

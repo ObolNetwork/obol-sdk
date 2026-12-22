@@ -27,7 +27,7 @@ import {
   DOMAIN_DEPOSIT,
   DefinitionFlow,
   GENESIS_VALIDATOR_ROOT,
-  MIN_SUPPORTED_CLUSTER_VERSION,
+  SUPPORTED_DEFINITION_VERSIONS,
   signCreatorConfigHashPayload,
   signEnrPayload,
   signOperatorConfigHashPayload,
@@ -60,6 +60,12 @@ import {
   hashClusterLockV1X11,
   verifyDVV1X11,
 } from './v1.11.0.js';
+import {
+  clusterDefinitionContainerTypeV1X12,
+  hashClusterDefinitionV1X12,
+  hashClusterLockV1X12,
+  verifyDVV1X12,
+} from './v1.12.0.js';
 import { blsVerify } from '../blsUtils.js';
 import { secp256k1VerifyDigest } from '../secp256k1Utils.js';
 import { ClusterLockValidationTimeoutError } from '../errors.js';
@@ -127,6 +133,15 @@ export const clusterConfigOrDefinitionHash = (
     );
   }
 
+  if (semver.eq(cluster.version, 'v1.12.0')) {
+    definitionType = clusterDefinitionContainerTypeV1X12(configOnly);
+    val = hashClusterDefinitionV1X12(cluster, configOnly);
+    return (
+      '0x' +
+      Buffer.from(definitionType.hashTreeRoot(val).buffer).toString('hex')
+    );
+  }
+
   throw new Error('unsupported version');
 };
 
@@ -177,6 +192,10 @@ export const clusterLockHash = (clusterLock: ClusterLock): string => {
 
   if (semver.eq(clusterLock.cluster_definition.version, 'v1.11.0')) {
     return hashClusterLockV1X11(clusterLock);
+  }
+
+  if (semver.eq(clusterLock.cluster_definition.version, 'v1.12.0')) {
+    return hashClusterLockV1X12(clusterLock);
   }
 
   // other versions
@@ -607,6 +626,10 @@ const verifyLockData = async (clusterLock: ClusterLock): Promise<boolean> => {
   if (semver.eq(clusterLock.cluster_definition.version, 'v1.11.0')) {
     return await verifyDVV1X11(clusterLock);
   }
+
+  if (semver.eq(clusterLock.cluster_definition.version, 'v1.12.0')) {
+    return await verifyDVV1X12(clusterLock);
+  }
   return false;
 };
 
@@ -626,14 +649,16 @@ export const hasUniqueDistributedKeys = (clusterLock: ClusterLock): boolean => {
 };
 
 /**
- * Whether `version` is a valid semver at or above
- * {@link MIN_SUPPORTED_CLUSTER_VERSION}. Legacy (< v1.10.0) definitions are
- * not created or joined by the SDK; existing legacy locks still validate.
+ * Whether the SDK can create or join a definition of `version`: one of
+ * {@link SUPPORTED_DEFINITION_VERSIONS}, the versions it hashes from
+ * `MIN_SUPPORTED_CLUSTER_VERSION` on. Legacy (< v1.10.0) definitions are
+ * not created or joined by the SDK; existing legacy locks still validate. A
+ * version newer than the SDK knows is not supported, since it cannot verify
+ * the config hash.
  */
 export const isSupportedClusterVersion = (version: unknown): boolean =>
   typeof version === 'string' &&
-  semver.valid(version) !== null &&
-  semver.gte(version, MIN_SUPPORTED_CLUSTER_VERSION);
+  SUPPORTED_DEFINITION_VERSIONS.includes(version);
 
 export const isValidClusterLock = async (
   clusterLock: ClusterLock,

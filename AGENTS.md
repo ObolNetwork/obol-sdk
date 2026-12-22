@@ -156,7 +156,7 @@ client.exit.*         // Verify/recombine exit signatures
 |--------|---------|-------------|
 | `hasAcceptedTerms(address?)` | No | Whether `address` (default: the signer's) accepted the latest T&C |
 | `acceptObolLatestTermsAndConditions({ ifNotAccepted? })` | Yes | EIP-712 T&C acceptance (required before writes); `ifNotAccepted: true` skips if already accepted |
-| `createClusterDefinition(payload, version?)` | Yes | Register new cluster, returns `config_hash`; `version` defaults to `CONFIG_VERSION` and must be in `SUPPORTED_DEFINITION_VERSIONS` (v1.10.0+) |
+| `createClusterDefinition(payload, version?)` | Yes | Register new cluster, returns `config_hash`; `version` defaults to `CONFIG_VERSION` and must be in `SUPPORTED_DEFINITION_VERSIONS` (v1.10.0–v1.12.0) |
 | `acceptClusterDefinition(operatorPayload, configHash)` | Yes | Operator joins cluster; verifies the definition first (config hash recomputed, network), fills `version` from it, requires the signer to be an operator; idempotent for the same ENR |
 | `getClusterDefinition(configHash)` | No | Fetch cluster definition |
 | `getClusterLock(configHash)` | No | Fetch cluster lock (post-DKG) |
@@ -257,7 +257,7 @@ Bench chunk workers after build: `node test/perf/parallelBench.mjs`.
 
 ### Key Types (from `src/types.ts`)
 
-- **ClusterPayload**: Input for `createClusterDefinition` — `{ name, operators (min 4), validators (min 1), deposit_amounts?, compounding?, target_gas_limit? }`
+- **ClusterPayload**: Input for `createClusterDefinition` — `{ name, operators (min 4), validators (min 1), deposit_amounts?, compounding?, target_gas_limit?, builders? }`; `builders` (`{ url }[]`, max 32) only for v1.12.0+, checked by `builderUrlIssues`; `target_gas_limit` defaults to 200M for v1.12.0, 36M before
 - **ClusterDefinition**: Full cluster config with `config_hash`, `threshold`, `fork_version`, `uuid`, etc.
 - **ClusterLock**: Post-DKG result with `distributed_validators`, `signature_aggregate`, `lock_hash`
 - **BlsSignatureCheck**: `{ pubkey, message, signature }` — one batch BLS verify unit

@@ -107,10 +107,27 @@ export const definitionSchema = {
       type: 'boolean',
       default: false,
     },
+    // No schema default: createClusterDefinition picks it by version
+    // (DEFAULT_TARGET_GAS_LIMIT).
     target_gas_limit: {
       type: 'number',
       minimum: 1,
-      default: 36000000,
+    },
+    // v1.12.0 and later; createClusterDefinition checks the version and the
+    // URLs (builderUrlIssues).
+    builders: {
+      type: 'array',
+      maxItems: 32,
+      items: {
+        type: 'object',
+        properties: {
+          // builderUrlProblem checks the URL itself (minLength would pull an ajv
+          // runtime helper into the generated validators).
+          url: { type: 'string' },
+        },
+        required: ['url'],
+        additionalProperties: false,
+      },
     },
     consensus_protocol: {
       type: 'string',
