@@ -2,7 +2,9 @@
 
 All notable changes to this project will be documented in this file. Dates are displayed in UTC.
 
-#### Unreleased
+#### [v2.17.0](https://github.com/ObolNetwork/obol-sdk/compare/v2.16.3...v2.17.0)
+
+> 22 December 2026
 
 - feat(verification): cluster definition v1.12.0, which charon v2.0.0-rc7 creates by default. It adds `builders`, a list of `{ url }`, hashed as definition field 15 (`List[ByteList[2048], 32]`) before `config_hash`; locks hash as in v1.11.0. `clusterConfigOrDefinitionHash`, `clusterLockHash` and `validateClusterLock` handle v1.12.0 and reproduce charon's own test vectors. A v1.12.0 definition without `builders` hashes like one with `[]`. The SSZ limits gain 32 builders and 2048 bytes per URL
 - feat(cluster): `createClusterDefinition(payload, 'v1.12.0')` takes optional `builders` (`ClusterBuilder[]`, at most 32) and sends `builders: []` when none are given. Charon signs them into the cluster's first proposer config, with the default builder settings. Each URL must be `http://` or `https://` with an ASCII host and an optional port, at most 2048 bytes, with valid percent-escapes (Go's `url.Parse`, which charon uses, refuses others), and not repeated. Because the definition is public, a URL with a password, a username other than the relay's 0x BLS public key, a query string or a fragment is refused. The new `builderUrlProblem` and `builderUrlIssues` exports apply the same checks, for forms. `builders` on a version before v1.12.0 is refused with `PayloadValidationError`
