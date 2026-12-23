@@ -465,7 +465,7 @@ When adding a new dependency:
 1. Make changes, open a PR, get it reviewed and merged to `main`
 2. Manually trigger the **"Release PR"** GitHub Actions workflow — this bumps the version via `release-it` and opens a release PR with the `release` label
 3. Review and merge the release PR
-4. Manually trigger the **"Publish Obol-SDK to NPM"** workflow — this publishes the package to npm
+4. The merged release PR triggers **"Publish Obol-SDK to NPM"**. The workflow builds and checks the tarball before publishing to npm and creating the GitHub release. Dispatch the workflow from `main` for both stable releases and release candidates. For a candidate, use `candidate_sha` to supply the reviewed 40-character commit SHA. The commit must be reachable from protected `main` or match the current head of an open PR from this repository targeting `main`. Keep the `npm-publish` environment restricted to main with release approval, and bind the npm trusted publisher to that environment.
 
 Version bumping follows semantic versioning:
 - **Patch**: bug fixes, no API changes
